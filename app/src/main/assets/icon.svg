@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Глубокий бордово-обсидиановый градиент фона -->
+    <radialGradient id="bgGrad" cx="32%" cy="24%" r="82%">
+      <stop offset="0%" stop-color="#7d102c"/>
+      <stop offset="48%" stop-color="#3a0614"/>
+      <stop offset="100%" stop-color="#090204"/>
+    </radialGradient>
+
+    <!-- Металлический золотой градиент рамки и эмблемы -->
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff3c4"/>
+      <stop offset="38%" stop-color="#f5d376"/>
+      <stop offset="72%" stop-color="#b88a2e"/>
+      <stop offset="100%" stop-color="#f3d27a"/>
+    </linearGradient>
+
+    <!-- Мягкое верхнее свечение -->
+    <linearGradient id="sheenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff3c4" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#fff3c4" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Основа иконки -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bgGrad)"/>
+
+  <!-- Декоративное внутреннее кольцо -->
+  <circle cx="256" cy="256" r="186" fill="none" stroke="url(#goldGrad)" stroke-opacity="0.28" stroke-width="5" stroke-dasharray="28 18" stroke-linecap="round"/>
+
+  <!-- Верхний блик -->
+  <rect x="24" y="24" width="464" height="220" rx="104" fill="url(#sheenGrad)"/>
+
+  <!-- Внешняя золотая окантовка -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#goldGrad)" stroke-width="14"/>
+
+  <!-- Центральная эмблема слоёв ТПА -->
+  <g fill="none" stroke="url(#goldGrad)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="256 126 118 196 256 266 394 196 256 126" fill="#f5d376" fill-opacity="0.14"/>
+    <polyline points="118 266 256 336 394 266"/>
+    <polyline points="118 334 256 404 394 334"/>
+  </g>
+</svg>

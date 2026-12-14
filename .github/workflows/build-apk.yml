@@ -46,6 +46,13 @@ jobs:
             echo "Release publishing is skipped: permanent signing secrets are not configured."
           fi
 
+      - name: Set release version
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          echo "TPA_VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))" >> "$GITHUB_ENV"
+          echo "TPA_VERSION_NAME=2.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          sed -i "s/var APP_VERSION = '2.0.0';/var APP_VERSION = '2.0.$GITHUB_RUN_NUMBER';/" app/src/main/assets/index.html
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
@@ -54,12 +61,6 @@ jobs:
         with:
           name: tpa-calculator-debug
           path: app/build/outputs/apk/debug/*.apk
-
-      - name: Set release version
-        if: steps.signing.outputs.enabled == 'true'
-        run: |
-          echo "TPA_VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))" >> "$GITHUB_ENV"
-          echo "TPA_VERSION_NAME=1.2.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Prepare permanent release signing key
         if: steps.signing.outputs.enabled == 'true'
@@ -89,8 +90,8 @@ jobs:
         if: steps.signing.outputs.enabled == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.${{ github.run_number }}
-          name: TPA Premium 1.2.${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: TPA Premium 2.0.${{ github.run_number }}
           generate_release_notes: true
           files: app/build/outputs/apk/release/*.apk
         env:

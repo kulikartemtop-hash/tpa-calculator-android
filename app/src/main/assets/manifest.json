@@ -1,0 +1,20 @@
+{
+  "name": "TPA Premium Calculator",
+  "short_name": "TPA Premium",
+  "description": "Автономный калькулятор учёта смены, брака, сырья и индивидуальных партий ТПА для Android",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060204",
+  "theme_color": "#3a0614",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

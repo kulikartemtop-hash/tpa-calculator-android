@@ -1,0 +1,3522 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#3a0614">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="application-name" content="TPA Premium">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <title>TPA Premium Calculator</title>
+    <style>
+        /* ==========================================================================
+           1. ДИЗАЙН-ТОКЕНЫ: КОРОЛЕВСКИЙ БОРДОВЫЙ → ОБСИДИАН И МЕТАЛЛИЧЕСКОЕ ЗОЛОТО
+           ========================================================================== */
+        :root {
+            --bg-gradient: linear-gradient(160deg, #5c0a1f 0%, #3a0614 30%, #1d030a 64%, #060204 100%);
+            --card-bg: linear-gradient(155deg, rgba(84, 11, 31, 0.94) 0%, rgba(30, 5, 12, 0.97) 56%, rgba(11, 3, 6, 0.99) 100%);
+            --card-idle-bg: linear-gradient(155deg, rgba(44, 8, 17, 0.72) 0%, rgba(15, 4, 7, 0.88) 100%);
+            --surface-input: rgba(9, 2, 5, 0.82);
+            --surface-modal: linear-gradient(160deg, #3b0614 0%, #170308 55%, #090204 100%);
+
+            --gold-grad: linear-gradient(135deg, #fff3c4 0%, #f5d376 35%, #b88a2e 72%, #f3d27a 100%);
+            --gold-border: linear-gradient(135deg, #f3d27a 0%, #b88a2e 48%, #6e4f12 100%);
+            --gold-bright: #fff3c4;
+            --gold-main: #f5d376;
+            --gold-deep: #b88a2e;
+            --gold-line: rgba(245, 211, 118, 0.34);
+            --gold-line-soft: rgba(245, 211, 118, 0.16);
+
+            --text-primary: #faf3e8;
+            --text-secondary: #c9a8ad;
+            --text-muted: #8f6b73;
+
+            --good: #34d399;
+            --good-soft: rgba(52, 211, 153, 0.15);
+            --defect: #fb7185;
+            --defect-soft: rgba(251, 113, 133, 0.15);
+            --defect-line: rgba(251, 113, 133, 0.45);
+            --batch: #fbbf24;
+            --batch-soft: rgba(251, 191, 36, 0.12);
+
+            --radius-xl: 20px;
+            --radius-lg: 16px;
+            --radius-md: 12px;
+            --radius-sm: 9px;
+
+            --shadow-card: 0 10px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.35);
+            --shadow-gold: 0 8px 24px rgba(184, 138, 46, 0.3);
+        }
+
+        /* ==========================================================================
+           2. БАЗОВЫЙ СБРОС И МНОГОСЛОЙНЫЙ БОРДОВО-ЧЁРНЫЙ ФОН (60 FPS)
+           ========================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            background-color: #060204;
+            overflow-x: hidden;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            width: 100%;
+            overflow-x: hidden;
+            background-color: #060204;
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 15px;
+            line-height: 1.42;
+            -webkit-font-smoothing: antialiased;
+            overscroll-behavior-y: none;
+        }
+
+        .ambient-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background: var(--bg-gradient);
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .ambient-bg::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            opacity: 0.24;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Cpath d='M13 0L26 13L13 26L0 13Z' fill='none' stroke='%23f5d376' stroke-opacity='0.14' stroke-width='0.6'/%3E%3C/svg%3E");
+            background-size: 26px 26px;
+        }
+
+        .ambient-orb {
+            position: absolute;
+            border-radius: 50%;
+            will-change: transform;
+            pointer-events: none;
+        }
+
+        .ambient-orb.ruby {
+            width: 360px;
+            height: 360px;
+            top: -90px;
+            left: -80px;
+            background: radial-gradient(circle, rgba(173, 21, 59, 0.48) 0%, rgba(114, 14, 39, 0.16) 50%, transparent 72%);
+            animation: driftRuby 16s ease-in-out infinite alternate;
+        }
+
+        .ambient-orb.gold {
+            width: 310px;
+            height: 310px;
+            bottom: 6%;
+            right: -90px;
+            background: radial-gradient(circle, rgba(245, 211, 118, 0.2) 0%, rgba(184, 138, 46, 0.06) 48%, transparent 72%);
+            animation: driftGold 20s ease-in-out infinite alternate;
+        }
+
+        @keyframes driftRuby {
+            0%   { transform: translate3d(0, 0, 0) scale(1); }
+            100% { transform: translate3d(44px, 52px, 0) scale(1.12); }
+        }
+
+        @keyframes driftGold {
+            0%   { transform: translate3d(0, 0, 0) scale(1); }
+            100% { transform: translate3d(-44px, -36px, 0) scale(1.14); }
+        }
+
+        .num { font-variant-numeric: tabular-nums; }
+
+        button {
+            font-family: inherit;
+            color: inherit;
+            background: none;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        input, textarea {
+            font-family: inherit;
+            color: var(--text-primary);
+        }
+
+        /* Золотой ripple-эффект при нажатии */
+        .ripple-wave {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 243, 196, 0.55) 0%, rgba(245, 211, 118, 0.18) 60%, transparent 100%);
+            transform: scale(0);
+            animation: rippleAnim 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            pointer-events: none;
+        }
+
+        @keyframes rippleAnim {
+            to { transform: scale(2.8); opacity: 0; }
+        }
+
+        /* Металлический блик (shimmer) */
+        .shimmer-sweep::after {
+            content: "";
+            position: absolute;
+            top: -20%;
+            left: -75%;
+            width: 48%;
+            height: 140%;
+            background: linear-gradient(105deg, transparent 10%, rgba(255, 246, 214, 0.42) 50%, transparent 90%);
+            transform: skewX(-20deg);
+            animation: sweepAnim 4.2s ease-in-out infinite;
+            pointer-events: none;
+        }
+
+        @keyframes sweepAnim {
+            0%, 62% { left: -75%; }
+            100%    { left: 145%; }
+        }
+
+        /* ==========================================================================
+           3. ЭКРАН ЗАПУСКА (С ЧИСТЫМ CSS FALLBACK — НИКОГДА НЕ ЗАВИСНЕТ)
+           ========================================================================== */
+        .splash-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            background: radial-gradient(circle at 50% 38%, #630c23 0%, #2a040e 48%, #060204 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            transition: opacity 0.38s ease, transform 0.38s ease, visibility 0.38s ease;
+            animation: splashAutoHide 0.4s ease 1.35s forwards;
+        }
+
+        .splash-screen.hide {
+            opacity: 0;
+            transform: scale(1.04);
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        @keyframes splashAutoHide {
+            to {
+                opacity: 0;
+                visibility: hidden;
+                pointer-events: none;
+            }
+        }
+
+        .splash-emblem {
+            position: relative;
+            width: 92px;
+            height: 92px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .splash-ring {
+            position: absolute;
+            inset: 0;
+            animation: spinSlow 8s linear infinite;
+        }
+
+        .splash-core {
+            width: 60px;
+            height: 60px;
+            border-radius: 17px;
+            background: linear-gradient(145deg, #7a102b, #1d030a);
+            border: 1.5px solid var(--gold-main);
+            box-shadow: 0 0 28px rgba(245, 211, 118, 0.34), inset 0 1px 0 rgba(255, 243, 196, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--gold-bright);
+        }
+
+        @keyframes spinSlow { to { transform: rotate(360deg); } }
+
+        .splash-title {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 900;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            background: var(--gold-grad);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .splash-sub {
+            margin: -6px 0 0;
+            font-size: 0.74rem;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+        }
+
+        /* ==========================================================================
+           4. ОБОЛОЧКА И ШАПКА
+           ========================================================================== */
+        .app-shell {
+            width: 100%;
+            max-width: 560px;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+            background: linear-gradient(180deg, rgba(58, 7, 21, 0.98) 0%, rgba(23, 3, 9, 0.96) 100%);
+            border-bottom: 1px solid var(--gold-line);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .brand-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .brand-logo {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: linear-gradient(145deg, #7d102c 0%, #2a040e 100%);
+            border: 1px solid var(--gold-main);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 243, 196, 0.45);
+            color: var(--gold-bright);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .brand-text { min-width: 0; }
+
+        .brand-title {
+            margin: 0;
+            font-size: 1.02rem;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            background: var(--gold-grad);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .brand-subtitle {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .brand-title-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .version-pill {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(245, 211, 118, 0.14);
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+            font-size: 0.64rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            flex-shrink: 0;
+            transition: transform 0.12s ease, border-color 0.2s ease;
+        }
+
+        .version-pill:active { transform: scale(0.94); }
+
+        .version-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--gold-bright);
+            box-shadow: 0 0 8px var(--gold-main);
+            display: none;
+            animation: dotPulse 1.6s ease-in-out infinite;
+        }
+
+        .version-dot.visible { display: inline-block; }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: linear-gradient(155deg, rgba(96, 14, 36, 0.92), rgba(26, 4, 10, 0.96));
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 243, 196, 0.22);
+            transition: transform 0.12s ease;
+        }
+
+        .icon-btn:active { transform: scale(0.93); }
+
+        .history-dot {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--gold-bright);
+            box-shadow: 0 0 6px var(--gold-main);
+            display: none;
+        }
+
+        .history-dot.visible { display: block; }
+
+        /* ==========================================================================
+           5. ЖИВАЯ KPI-ПАНЕЛЬ И ВКЛАДКИ СО СКОЛЬЗЯЩИМ ЗОЛОТЫМ ИНДИКАТОРОМ
+           ========================================================================== */
+        .top-panel {
+            padding: 12px 12px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .live-kpi-bar {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
+            padding: 10px 6px;
+            border-radius: 15px;
+            background: linear-gradient(150deg, rgba(94, 13, 35, 0.9) 0%, rgba(24, 4, 10, 0.97) 100%);
+            border: 1px solid var(--gold-line);
+            box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 243, 196, 0.18);
+            transition: border-color 0.22s ease, box-shadow 0.22s ease;
+        }
+
+        .live-kpi-bar.flash {
+            border-color: var(--gold-bright);
+            box-shadow: 0 0 22px rgba(245, 211, 118, 0.34), inset 0 1px 0 rgba(255, 243, 196, 0.45);
+        }
+
+        .live-kpi-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            min-width: 0;
+            padding: 2px 3px;
+            position: relative;
+        }
+
+        .live-kpi-item:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            right: -3px;
+            top: 14%;
+            bottom: 14%;
+            width: 1px;
+            background: var(--gold-line-soft);
+        }
+
+        .live-kpi-label {
+            font-size: 0.62rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+
+        .live-kpi-val {
+            font-size: 0.88rem;
+            font-weight: 900;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        .live-kpi-sub {
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+
+        .live-kpi-val.gold { color: var(--gold-bright); }
+        .live-kpi-val.good { color: var(--good); }
+        .live-kpi-val.defect { color: var(--defect); }
+
+        .segmented-tabs {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            padding: 4px;
+            border-radius: 15px;
+            background: linear-gradient(180deg, rgba(48, 7, 18, 0.94), rgba(15, 3, 7, 0.97));
+            border: 1px solid var(--gold-line);
+            box-shadow: var(--shadow-card);
+        }
+
+        .tab-slider {
+            position: absolute;
+            top: 4px;
+            bottom: 4px;
+            left: 4px;
+            width: calc(50% - 4px);
+            border-radius: 11px;
+            background: var(--gold-grad);
+            box-shadow: 0 4px 14px rgba(184, 138, 46, 0.42);
+            transition: transform 0.28s cubic-bezier(0.34, 1.25, 0.64, 1);
+            pointer-events: none;
+        }
+
+        .segmented-tabs[data-active="summary"] .tab-slider {
+            transform: translateX(100%);
+        }
+
+        .seg-tab-btn {
+            position: relative;
+            z-index: 1;
+            padding: 11px 8px;
+            border-radius: 11px;
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            transition: color 0.2s ease;
+        }
+
+        .seg-tab-btn.active { color: #190409; }
+
+        .tab-count-badge {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: rgba(25, 4, 9, 0.22);
+            color: inherit;
+            font-size: 0.72rem;
+            font-weight: 900;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tab-count-badge.visible { display: inline-flex; }
+
+        /* ==========================================================================
+           6. ОСНОВНАЯ ОБЛАСТЬ И ФИЛЬТРЫ
+           ========================================================================== */
+        .app-main {
+            flex: 1;
+            padding: 12px;
+            width: 100%;
+        }
+
+        .tab-panel { display: none; }
+        .tab-panel.active {
+            display: block;
+            animation: panelFade 0.2s ease-out;
+        }
+
+        @keyframes panelFade {
+            from { opacity: 0; transform: translateY(4px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .filter-group {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 7px;
+            margin-bottom: 12px;
+        }
+
+        .filter-chip {
+            padding: 9px 4px;
+            border-radius: 11px;
+            background: rgba(24, 4, 10, 0.88);
+            border: 1px solid var(--gold-line-soft);
+            color: var(--text-secondary);
+            font-size: 0.76rem;
+            font-weight: 800;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: all 0.16s ease;
+        }
+
+        .filter-chip.active {
+            background: linear-gradient(135deg, rgba(126, 16, 44, 0.96), rgba(62, 8, 22, 0.96));
+            border-color: var(--gold-main);
+            color: var(--gold-bright);
+            box-shadow: 0 0 12px rgba(245, 211, 118, 0.22);
+        }
+
+        /* ==========================================================================
+           7. КАРТОЧКА ТПА С 1PX ЗОЛОТОЙ РАМКОЙ И АККОРДЕОНОМ
+           ========================================================================== */
+        .tpa-list {
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        .tpa-card {
+            position: relative;
+            border-radius: var(--radius-lg);
+            padding: 1px;
+            background: var(--gold-border);
+            box-shadow: var(--shadow-card);
+            transition: opacity 0.2s ease;
+        }
+
+        .tpa-card.is-idle {
+            opacity: 0.56;
+            background: linear-gradient(135deg, rgba(245, 211, 118, 0.24), rgba(84, 11, 31, 0.35));
+        }
+
+        .tpa-card.is-hidden { display: none; }
+
+        .tpa-card-inner {
+            position: relative;
+            border-radius: calc(var(--radius-lg) - 1px);
+            background: var(--card-bg);
+            overflow: hidden;
+        }
+
+        .tpa-card.is-idle .tpa-card-inner { background: var(--card-idle-bg); }
+
+        .tpa-card:not(.is-idle) .tpa-card-inner::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3.5px;
+            background: linear-gradient(180deg, #fff3c4 0%, #f5d376 35%, #a8153b 100%);
+            box-shadow: 0 0 10px rgba(245, 211, 118, 0.5);
+            pointer-events: none;
+        }
+
+        .tpa-card-inner::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 14px;
+            right: 14px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 243, 196, 0.42), transparent);
+            pointer-events: none;
+        }
+
+        .tpa-header {
+            padding: 13px 13px 13px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .tpa-header-left {
+            min-width: 0;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .tpa-title-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--good);
+            box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+            flex-shrink: 0;
+            animation: dotPulse 2.4s ease-in-out infinite;
+        }
+
+        .tpa-card.is-idle .pulse-dot {
+            background: var(--text-muted);
+            box-shadow: none;
+            animation: none;
+        }
+
+        @keyframes dotPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50%      { transform: scale(1.25); opacity: 0.65; }
+        }
+
+        .tpa-name {
+            font-size: 1rem;
+            font-weight: 900;
+            color: var(--text-primary);
+        }
+
+        .mat-badge {
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 6px;
+            background: rgba(245, 211, 118, 0.14);
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+        }
+
+        .tpa-mini-kpi {
+            font-size: 0.76rem;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 5px 7px;
+            line-height: 1.35;
+        }
+
+        .kpi-good { color: var(--good); font-weight: 800; }
+        .kpi-defect { color: var(--defect); font-weight: 800; }
+        .kpi-batch { color: var(--batch); font-weight: 800; }
+        .kpi-muted { color: var(--text-muted); }
+
+        .tpa-header-right {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-shrink: 0;
+        }
+
+        .work-switch-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .work-switch-lbl {
+            font-size: 0.58rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--good);
+        }
+
+        .tpa-card.is-idle .work-switch-lbl { color: var(--text-muted); }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+            position: absolute;
+        }
+
+        .switch-track {
+            position: absolute;
+            inset: 0;
+            border-radius: 999px;
+            background: #230910;
+            border: 1px solid var(--gold-line-soft);
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .switch-track::after {
+            content: "";
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            left: 2px;
+            top: 2px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            transition: transform 0.2s cubic-bezier(0.34, 1.3, 0.64, 1), background 0.2s ease;
+        }
+
+        .switch input:checked + .switch-track {
+            background: linear-gradient(135deg, #10b981 0%, #34d399 55%, #f5d376 100%);
+            border-color: var(--gold-bright);
+        }
+
+        .switch input:checked + .switch-track::after {
+            transform: translateX(20px);
+            background: #fff9e6;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        }
+
+        .chevron {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            transition: transform 0.24s ease, color 0.2s ease;
+        }
+
+        .tpa-card.is-expanded .chevron {
+            transform: rotate(180deg);
+            color: var(--gold-bright);
+        }
+
+        /* Аккордеон через CSS Grid */
+        .tpa-collapse-wrap {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .tpa-card.is-expanded .tpa-collapse-wrap {
+            grid-template-rows: 1fr;
+        }
+
+        .tpa-collapse-inner { overflow: hidden; }
+
+        .tpa-body {
+            padding: 12px 14px 14px 16px;
+            border-top: 1px solid var(--gold-line-soft);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .preset-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .preset-bar-lbl {
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: var(--gold-main);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .preset-chip {
+            padding: 5px 10px;
+            border-radius: 8px;
+            background: rgba(245, 211, 118, 0.14);
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+            font-size: 0.74rem;
+            font-weight: 800;
+        }
+
+        .field-label {
+            font-size: 0.74rem;
+            font-weight: 800;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .field-label.good { color: var(--good); }
+        .field-label.defect { color: var(--defect); }
+        .field-label.batch { color: var(--batch); }
+
+        .mat-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .mat-pill {
+            flex: 1 1 calc(50% - 6px);
+            min-width: 105px;
+            padding: 9px 8px;
+            border-radius: 10px;
+            background: var(--surface-input);
+            border: 1px solid var(--gold-line-soft);
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 800;
+            text-align: center;
+            transition: all 0.15s ease;
+        }
+
+        .mat-pill.active {
+            background: linear-gradient(135deg, rgba(126, 16, 44, 0.95), rgba(64, 9, 23, 0.95));
+            border-color: var(--gold-main);
+            color: var(--gold-bright);
+            box-shadow: 0 0 10px rgba(245, 211, 118, 0.2);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .form-field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 0;
+        }
+
+        .form-field.full { grid-column: 1 / -1; }
+
+        .calc-input {
+            width: 100%;
+            min-width: 0;
+            height: 44px;
+            padding: 0 12px;
+            border-radius: 11px;
+            background: var(--surface-input);
+            border: 1px solid var(--gold-line-soft);
+            color: var(--text-primary);
+            font-size: 1rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            outline: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .calc-input::placeholder { color: var(--text-muted); font-weight: 500; }
+
+        .calc-input:focus {
+            border-color: var(--gold-main);
+            box-shadow: 0 0 0 3px rgba(245, 211, 118, 0.18);
+        }
+
+        .calc-input.input-defect {
+            border-color: var(--defect-line);
+            background: rgba(251, 113, 133, 0.08);
+        }
+
+        .calc-input.input-defect:focus {
+            border-color: var(--defect);
+            box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.2);
+        }
+
+        .calc-input.input-batch {
+            border-color: rgba(251, 191, 36, 0.42);
+            background: rgba(251, 191, 36, 0.07);
+        }
+
+        .calc-input.input-batch:focus {
+            border-color: var(--batch);
+            box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.2);
+        }
+
+        /* Акцентная карточка индивидуальной партии станка */
+        .batch-box {
+            background: linear-gradient(145deg, rgba(251, 191, 36, 0.1), rgba(14, 3, 6, 0.8));
+            border: 1px solid rgba(251, 191, 36, 0.36);
+            border-radius: 12px;
+            padding: 11px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .batch-box-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .batch-box-title {
+            font-size: 0.71rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--batch);
+        }
+
+        .batch-box-live {
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: var(--gold-bright);
+        }
+
+        .card-live-strip {
+            background: rgba(9, 2, 4, 0.72);
+            border: 1px solid var(--gold-line);
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px 10px;
+            font-size: 0.75rem;
+        }
+
+        .strip-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .strip-lbl { color: var(--text-muted); font-weight: 700; font-size: 0.66rem; text-transform: uppercase; }
+        .strip-val { font-weight: 800; color: var(--text-primary); }
+        .strip-val.good { color: var(--good); }
+        .strip-val.defect { color: var(--defect); }
+        .strip-val.gold { color: var(--gold-bright); }
+
+        .btn-clear-all {
+            width: 100%;
+            margin-top: 16px;
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, rgba(136, 19, 55, 0.45), rgba(45, 6, 16, 0.88));
+            border: 1px solid var(--defect-line);
+            color: var(--defect);
+            font-size: 0.9rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        /* ==========================================================================
+           8. ВКЛАДКА «ДЛЯ НАЛАДЧИКА» (HERO + КАЧЕСТВО + ПРОГРЕСС-БАРЫ)
+           ========================================================================== */
+        .hero-summary {
+            position: relative;
+            border-radius: var(--radius-xl);
+            padding: 1.5px;
+            background: var(--gold-grad);
+            box-shadow: var(--shadow-gold), var(--shadow-card);
+            margin-bottom: 14px;
+            overflow: hidden;
+        }
+
+        .hero-summary-inner {
+            position: relative;
+            border-radius: calc(var(--radius-xl) - 1.5px);
+            background: linear-gradient(150deg, #640c24 0%, #2a040e 56%, #0c0205 100%);
+            padding: 18px 16px;
+            overflow: hidden;
+        }
+
+        .hero-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--gold-bright);
+        }
+
+        .hero-tonnage {
+            margin: 6px 0 12px;
+            font-size: 2rem;
+            font-weight: 900;
+            line-height: 1.1;
+            background: var(--gold-grad);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .hero-sub-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            padding-top: 12px;
+            border-top: 1px solid var(--gold-line-soft);
+        }
+
+        .hero-sub-item { display: flex; flex-direction: column; gap: 3px; }
+        .hero-sub-lbl { font-size: 0.68rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; }
+        .hero-sub-val { font-size: 0.88rem; font-weight: 900; }
+        .hero-sub-val.good { color: var(--good); }
+        .hero-sub-val.defect { color: var(--defect); }
+
+        .quality-card {
+            border-radius: var(--radius-lg);
+            padding: 1px;
+            background: var(--gold-border);
+            margin-bottom: 14px;
+            box-shadow: var(--shadow-card);
+        }
+
+        .quality-card-inner {
+            border-radius: calc(var(--radius-lg) - 1px);
+            background: var(--card-bg);
+            padding: 14px;
+        }
+
+        .quality-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+
+        .quality-track {
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            display: flex;
+        }
+
+        .quality-good {
+            background: linear-gradient(90deg, #10b981, #34d399);
+            height: 100%;
+            transition: width 0.35s ease;
+        }
+
+        .quality-defect {
+            background: linear-gradient(90deg, #f43f5e, #fb7185);
+            height: 100%;
+            transition: width 0.35s ease;
+        }
+
+        .section-heading {
+            font-size: 0.78rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--gold-main);
+            margin: 16px 0 9px 2px;
+        }
+
+        .summary-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .summary-card {
+            border-radius: var(--radius-lg);
+            padding: 1px;
+            background: var(--gold-border);
+            box-shadow: var(--shadow-card);
+        }
+
+        .summary-card-inner {
+            border-radius: calc(var(--radius-lg) - 1px);
+            background: var(--card-bg);
+            padding: 14px;
+        }
+
+        .summary-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .summary-title {
+            font-size: 0.96rem;
+            font-weight: 900;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+        }
+
+        .summary-total {
+            font-size: 0.98rem;
+            font-weight: 900;
+            color: var(--gold-bright);
+            white-space: nowrap;
+        }
+
+        .mat-progress-track {
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.07);
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .mat-progress-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #8b1031 0%, #d97706 45%, #f5d376 100%);
+            transition: width 0.35s ease;
+        }
+
+        .stat-rows {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            font-size: 0.8rem;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+        }
+
+        .stat-lbl { color: var(--text-secondary); font-weight: 600; }
+        .stat-val { font-weight: 800; text-align: right; }
+        .stat-val.good { color: var(--good); }
+        .stat-val.defect { color: var(--defect); }
+        .stat-val.gold { color: var(--gold-bright); }
+        .stat-val.batch { color: var(--batch); }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            border-radius: var(--radius-lg);
+            background: var(--card-bg);
+            border: 1px solid var(--gold-line);
+            color: var(--text-secondary);
+        }
+
+        .empty-state strong {
+            display: block;
+            color: var(--gold-bright);
+            font-size: 1rem;
+            margin-bottom: 6px;
+        }
+
+        .summary-actions {
+            display: grid;
+            grid-template-columns: 1fr 1.25fr;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .summary-actions.hidden { display: none; }
+
+        .btn-burgundy-sec {
+            padding: 14px 12px;
+            border-radius: 14px;
+            background: linear-gradient(145deg, rgba(96, 14, 36, 0.94), rgba(28, 5, 11, 0.96));
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+            font-size: 0.88rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+        }
+
+        .btn-gold-main {
+            padding: 14px 14px;
+            border-radius: 14px;
+            background: var(--gold-grad);
+            color: #190409;
+            font-size: 0.9rem;
+            font-weight: 900;
+            box-shadow: var(--shadow-gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+        }
+
+        /* ==========================================================================
+           9. МОДАЛЬНЫЕ ОКНА И TOAST
+           ========================================================================== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            background: rgba(5, 1, 3, 0.82);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+
+        .modal-overlay.open { display: flex; }
+
+        .modal-frame {
+            width: 100%;
+            max-width: 460px;
+            max-height: 88vh;
+            border-radius: var(--radius-xl);
+            padding: 1.5px;
+            background: var(--gold-border);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-card {
+            border-radius: calc(var(--radius-xl) - 1.5px);
+            background: var(--surface-modal);
+            padding: 18px 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .modal-title {
+            margin: 0;
+            font-size: 1.05rem;
+            font-weight: 900;
+            color: var(--gold-bright);
+        }
+
+        .modal-close {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--gold-line-soft);
+            color: var(--text-primary);
+            font-size: 1.3rem;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-desc {
+            margin: 0;
+            font-size: 0.86rem;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .report-textarea {
+            width: 100%;
+            height: 220px;
+            padding: 12px;
+            border-radius: 12px;
+            background: var(--surface-input);
+            border: 1px solid var(--gold-line);
+            color: var(--text-primary);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.78rem;
+            line-height: 1.45;
+            resize: none;
+            outline: none;
+        }
+
+        .modal-btn-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .m-btn {
+            padding: 12px 10px;
+            border-radius: 12px;
+            font-size: 0.84rem;
+            font-weight: 800;
+            text-align: center;
+        }
+
+        .m-btn.full { grid-column: 1 / -1; }
+        .m-btn.gold { background: var(--gold-grad); color: #190409; }
+        .m-btn.secondary { background: rgba(255, 255, 255, 0.07); border: 1px solid var(--gold-line-soft); color: var(--text-primary); }
+        .m-btn.danger { background: linear-gradient(135deg, #e11d48, #be123c); color: #fff; }
+        .m-btn.whatsapp { background: #16a34a; color: #fff; }
+        .m-btn.telegram { background: #0284c7; color: #fff; }
+
+        /* Настройки и история */
+        .settings-tabs {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 5px;
+        }
+
+        .settings-tab-btn {
+            padding: 9px 3px;
+            border-radius: 10px;
+            background: rgba(15, 3, 7, 0.8);
+            border: 1px solid var(--gold-line-soft);
+            color: var(--text-secondary);
+            font-size: 0.7rem;
+            font-weight: 800;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .settings-tab-btn.active {
+            background: linear-gradient(135deg, rgba(126, 16, 44, 0.95), rgba(62, 8, 22, 0.95));
+            border-color: var(--gold-main);
+            color: var(--gold-bright);
+        }
+
+        .settings-pane { display: none; flex-direction: column; gap: 10px; }
+        .settings-pane.active { display: flex; }
+
+        .settings-box {
+            background: rgba(10, 2, 5, 0.55);
+            border: 1px solid var(--gold-line-soft);
+            border-radius: 12px;
+            padding: 12px;
+        }
+
+        .settings-box-title {
+            margin: 0 0 8px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--gold-main);
+        }
+
+        .inline-add {
+            display: flex;
+            gap: 7px;
+            margin-bottom: 10px;
+        }
+
+        .inline-add .calc-input { height: 40px; font-size: 0.88rem; }
+
+        .btn-add-sm {
+            padding: 0 14px;
+            border-radius: 10px;
+            background: var(--gold-grad);
+            color: #190409;
+            font-size: 0.8rem;
+            font-weight: 900;
+            flex-shrink: 0;
+        }
+
+        .item-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .list-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 11px;
+            background: rgba(14, 3, 7, 0.78);
+            border: 1px solid var(--gold-line-soft);
+        }
+
+        .list-row-info { min-width: 0; flex: 1; }
+        .list-row-title { font-size: 0.86rem; font-weight: 800; color: var(--text-primary); }
+        .list-row-sub { font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; }
+
+        .row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+        .mini-btn {
+            padding: 6px 9px;
+            border-radius: 8px;
+            font-size: 0.74rem;
+            font-weight: 800;
+            background: rgba(245, 211, 118, 0.14);
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+        }
+
+        .mini-btn.del {
+            background: var(--defect-soft);
+            border-color: var(--defect-line);
+            color: var(--defect);
+        }
+
+        /* Обновления и модалка обновления */
+        .update-status-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .update-status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            background: rgba(245, 211, 118, 0.14);
+            border: 1px solid var(--gold-line);
+            color: var(--gold-bright);
+        }
+
+        .update-status-badge.ok {
+            background: var(--good-soft);
+            border-color: rgba(52, 211, 153, 0.45);
+            color: var(--good);
+        }
+
+        .update-status-badge.err {
+            background: var(--defect-soft);
+            border-color: var(--defect-line);
+            color: var(--defect);
+        }
+
+        .update-toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .update-hero {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 8px;
+            padding: 6px 0 2px;
+        }
+
+        .update-badge-ring {
+            position: relative;
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #7a102b, #1d030a);
+            border: 1.5px solid var(--gold-main);
+            box-shadow: 0 0 24px rgba(245, 211, 118, 0.34), inset 0 1px 0 rgba(255, 243, 196, 0.5);
+            color: var(--gold-bright);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .update-ver-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: rgba(245, 211, 118, 0.16);
+            border: 1px solid var(--gold-main);
+            color: var(--gold-bright);
+            font-size: 0.82rem;
+            font-weight: 900;
+        }
+
+        .update-meta {
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+        }
+
+        .update-changelog-wrap {
+            background: rgba(9, 2, 5, 0.78);
+            border: 1px solid var(--gold-line-soft);
+            border-radius: 12px;
+            padding: 11px 12px;
+            max-height: 170px;
+            overflow-y: auto;
+        }
+
+        .update-changelog-title {
+            font-size: 0.72rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--gold-main);
+            margin-bottom: 6px;
+        }
+
+        .update-changelog-body {
+            font-size: 0.8rem;
+            color: var(--text-primary);
+            line-height: 1.5;
+        }
+
+        .update-changelog-body ul {
+            margin: 4px 0 0;
+            padding-left: 18px;
+        }
+
+        .update-changelog-body li {
+            margin-bottom: 4px;
+        }
+
+        .spin-icon {
+            display: inline-block;
+            animation: spinSlow 0.9s linear infinite;
+        }
+
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+            transform: translateX(-50%) translateY(18px);
+            z-index: 400;
+            padding: 11px 18px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #52091c, #170308);
+            border: 1px solid var(--gold-main);
+            color: var(--gold-bright);
+            font-size: 0.84rem;
+            font-weight: 800;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.22s ease, transform 0.22s ease;
+            white-space: nowrap;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+    <!-- Многослойный бордово-чёрный фон -->
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="ambient-orb ruby"></div>
+        <div class="ambient-orb gold"></div>
+    </div>
+
+    <!-- Экран запуска (тап для мгновенного пропуска + CSS fallback) -->
+    <div class="splash-screen" id="splash-screen">
+        <div class="splash-emblem">
+            <svg class="splash-ring" viewBox="0 0 96 96" fill="none">
+                <circle cx="48" cy="48" r="44" stroke="url(#sg)" stroke-width="2" stroke-dasharray="14 8" stroke-linecap="round"/>
+                <defs>
+                    <linearGradient id="sg" x1="0" y1="0" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#fff3c4"/>
+                        <stop offset="0.5" stop-color="#f5d376"/>
+                        <stop offset="1" stop-color="#b88a2e"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+            <div class="splash-core">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                    <polyline points="2 17 12 22 22 17"/>
+                    <polyline points="2 12 12 17 22 12"/>
+                </svg>
+            </div>
+        </div>
+        <h1 class="splash-title">TPA PREMIUM</h1>
+        <p class="splash-sub">Учёт смены и сырья</p>
+    </div>
+
+    <div class="app-shell">
+        <!-- Верхняя шапка -->
+        <header class="app-header">
+            <div class="brand-wrap">
+                <div class="brand-logo shimmer-sweep">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                        <polyline points="2 17 12 22 22 17"/>
+                        <polyline points="2 12 12 17 22 12"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <div class="brand-title-row">
+                        <h1 class="brand-title">TPA PREMIUM</h1>
+                        <button class="version-pill ripple-btn" id="btn-version-pill" title="Проверить обновления">
+                            <span id="version-pill-text">v2.0.0</span>
+                            <span class="version-dot" id="version-dot"></span>
+                        </button>
+                    </div>
+                    <div class="brand-subtitle">Калькулятор смены ТПА</div>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <button class="icon-btn ripple-btn" id="btn-toggle-all" title="Свернуть / Развернуть все" aria-label="Свернуть или развернуть все">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="7 15 12 20 17 15"/>
+                        <polyline points="7 9 12 4 17 9"/>
+                    </svg>
+                </button>
+                <button class="icon-btn ripple-btn" id="btn-history" title="История смен" aria-label="История смен">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/>
+                        <polyline points="12 7 12 12 15.5 14"/>
+                    </svg>
+                    <span class="history-dot" id="history-dot"></span>
+                </button>
+                <button class="icon-btn ripple-btn" id="btn-settings" title="Настройки" aria-label="Настройки">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Живая KPI-панель + Вкладки -->
+        <div class="top-panel">
+            <div class="live-kpi-bar num" id="live-kpi-bar">
+                <div class="live-kpi-item">
+                    <span class="live-kpi-label">Активных</span>
+                    <span class="live-kpi-val gold" id="kpi-active">14 / 14</span>
+                    <span class="live-kpi-sub">ТПА</span>
+                </div>
+                <div class="live-kpi-item">
+                    <span class="live-kpi-label">Готовые</span>
+                    <span class="live-kpi-val good" id="kpi-good-parts">0 шт</span>
+                    <span class="live-kpi-sub" id="kpi-good-kg">0.000 кг</span>
+                </div>
+                <div class="live-kpi-item">
+                    <span class="live-kpi-label">Брак</span>
+                    <span class="live-kpi-val defect" id="kpi-defect-parts">0 шт</span>
+                    <span class="live-kpi-sub" id="kpi-defect-kg">0.000 кг</span>
+                </div>
+                <div class="live-kpi-item">
+                    <span class="live-kpi-label">Сырьё смены</span>
+                    <span class="live-kpi-val gold" id="kpi-raw-kg">0.000 кг</span>
+                    <span class="live-kpi-sub">гот + брак</span>
+                </div>
+            </div>
+
+            <div class="segmented-tabs" id="segmented-tabs" data-active="calc" role="tablist">
+                <div class="tab-slider" aria-hidden="true"></div>
+                <button class="seg-tab-btn active ripple-btn" data-tab="calc">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="4" y="2" width="16" height="20" rx="2"/>
+                        <line x1="8" y1="6" x2="16" y2="6"/>
+                        <line x1="8" y1="11" x2="16" y2="11"/>
+                        <line x1="8" y1="16" x2="12" y2="16"/>
+                    </svg>
+                    <span>Калькулятор</span>
+                </button>
+                <button class="seg-tab-btn ripple-btn" data-tab="summary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="8" y1="13" x2="16" y2="13"/>
+                        <line x1="8" y1="17" x2="13" y2="17"/>
+                    </svg>
+                    <span>Для наладчика</span>
+                    <span class="tab-count-badge num" id="summary-badge">0</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Основной контент -->
+        <main class="app-main">
+            <!-- Вкладка 1: Калькулятор -->
+            <section id="tab-calc" class="tab-panel active">
+                <div class="filter-group">
+                    <button class="filter-chip active num ripple-btn" data-filter="all" id="filter-all">Все (14)</button>
+                    <button class="filter-chip num ripple-btn" data-filter="active" id="filter-active">В работе (14)</button>
+                    <button class="filter-chip num ripple-btn" data-filter="idle" id="filter-idle">Простой (0)</button>
+                </div>
+
+                <div class="tpa-list" id="tpa-container"></div>
+
+                <button class="btn-clear-all ripple-btn" id="btn-clear-all">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                        <path d="M10 11v6M14 11v6"/>
+                    </svg>
+                    Очистить данные смены
+                </button>
+            </section>
+
+            <!-- Вкладка 2: Для наладчика -->
+            <section id="tab-summary" class="tab-panel">
+                <div id="summary-container"></div>
+                <div class="summary-actions hidden" id="summary-actions">
+                    <button class="btn-burgundy-sec ripple-btn" id="btn-save-shift">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                            <polyline points="17 21 17 13 7 13 7 21"/>
+                            <polyline points="7 3 7 8 15 8"/>
+                        </svg>
+                        Сохранить смену
+                    </button>
+                    <button class="btn-gold-main shimmer-sweep ripple-btn" id="btn-share-report">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="18" cy="5" r="3"/>
+                            <circle cx="6" cy="12" r="3"/>
+                            <circle cx="18" cy="19" r="3"/>
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                        </svg>
+                        Поделиться отчётом
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Модалка: Поделиться отчётом -->
+    <div class="modal-overlay" id="modal-share" role="dialog" aria-modal="true">
+        <div class="modal-frame">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="share-modal-title">Отчёт по смене</h2>
+                    <button class="modal-close" data-close="modal-share" aria-label="Закрыть">&times;</button>
+                </div>
+                <textarea id="report-preview" class="report-textarea" readonly></textarea>
+                <div class="modal-btn-grid">
+                    <button class="m-btn gold ripple-btn" id="btn-copy-report">Скопировать</button>
+                    <button class="m-btn secondary ripple-btn" id="btn-native-share" style="display:none;">Системное меню</button>
+                    <button class="m-btn whatsapp ripple-btn" id="btn-wa-report">WhatsApp</button>
+                    <button class="m-btn telegram ripple-btn" id="btn-tg-report">Telegram</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка: Подтверждение очистки -->
+    <div class="modal-overlay" id="modal-confirm-clear" role="dialog" aria-modal="true">
+        <div class="modal-frame">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 class="modal-title">Очистить данные смены?</h2>
+                    <button class="modal-close" data-close="modal-confirm-clear" aria-label="Закрыть">&times;</button>
+                </div>
+                <p class="modal-desc">
+                    Все введённые показатели (коробки, штуки, брак, вес и партии) будут обнулены. Настройки, шаблоны деталей, история смен и статусы станков сохранятся.
+                </p>
+                <div class="modal-btn-grid">
+                    <button class="m-btn secondary ripple-btn" data-close="modal-confirm-clear">Отмена</button>
+                    <button class="m-btn danger ripple-btn" id="btn-confirm-clear-yes">Очистить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка: История смен -->
+    <div class="modal-overlay" id="modal-history" role="dialog" aria-modal="true">
+        <div class="modal-frame">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 class="modal-title">История смен</h2>
+                    <button class="modal-close" data-close="modal-history" aria-label="Закрыть">&times;</button>
+                </div>
+                <div id="history-list" class="item-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка: Настройки (Шаблоны / Станки / Сырьё) -->
+    <div class="modal-overlay" id="modal-settings" role="dialog" aria-modal="true">
+        <div class="modal-frame">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 class="modal-title">Настройки</h2>
+                    <button class="modal-close" data-close="modal-settings" aria-label="Закрыть">&times;</button>
+                </div>
+                <div class="settings-tabs">
+                    <button class="settings-tab-btn active" data-stab="presets">Шаблоны</button>
+                    <button class="settings-tab-btn" data-stab="machines">Станки</button>
+                    <button class="settings-tab-btn" data-stab="materials">Сырьё</button>
+                    <button class="settings-tab-btn" data-stab="updates">Обновления</button>
+                </div>
+
+                <!-- Шаблоны -->
+                <div class="settings-pane active" id="stab-presets">
+                    <div class="settings-box">
+                        <h3 class="settings-box-title">Новый шаблон детали</h3>
+                        <div class="form-grid" style="margin-bottom:8px;">
+                            <div class="form-field full">
+                                <input type="text" id="new-preset-name" class="calc-input" style="height:40px;font-size:0.86rem;" placeholder="Название (напр. Угол 110)">
+                            </div>
+                            <div class="form-field">
+                                <input type="text" id="new-preset-weight" class="calc-input" style="height:40px;font-size:0.86rem;" inputmode="decimal" placeholder="Вес 1 дет. (г)">
+                            </div>
+                            <div class="form-field">
+                                <input type="text" id="new-preset-perbox" class="calc-input" style="height:40px;font-size:0.86rem;" inputmode="numeric" placeholder="Шт. в кор.">
+                            </div>
+                        </div>
+                        <div class="mat-pills" id="new-preset-mat-pills" style="margin-bottom:10px;"></div>
+                        <button class="m-btn gold full ripple-btn" id="btn-add-preset">Добавить шаблон</button>
+                    </div>
+                    <div id="settings-preset-list" class="item-list"></div>
+                </div>
+
+                <!-- Станки -->
+                <div class="settings-pane" id="stab-machines">
+                    <div class="settings-box">
+                        <h3 class="settings-box-title">Добавить станок</h3>
+                        <div class="inline-add">
+                            <input type="text" id="new-tpa-input" class="calc-input" placeholder="Название станка">
+                            <button class="btn-add-sm ripple-btn" id="btn-add-tpa">Добавить</button>
+                        </div>
+                    </div>
+                    <div id="settings-tpa-list" class="item-list"></div>
+                </div>
+
+                <!-- Сырьё -->
+                <div class="settings-pane" id="stab-materials">
+                    <div class="settings-box">
+                        <h3 class="settings-box-title">Добавить сырьё</h3>
+                        <div class="inline-add">
+                            <input type="text" id="new-mat-input" class="calc-input" placeholder="Название сырья">
+                            <button class="btn-add-sm ripple-btn" id="btn-add-mat">Добавить</button>
+                        </div>
+                    </div>
+                    <div id="settings-mat-list" class="item-list"></div>
+                </div>
+
+                <!-- Обновления -->
+                <div class="settings-pane" id="stab-updates">
+                    <div class="settings-box">
+                        <div class="update-status-row" style="margin-bottom:8px;">
+                            <span class="list-row-title">Версия: <span style="color:var(--gold-bright);" id="upd-current-ver">v2.0.0</span></span>
+                            <span class="update-status-badge" id="upd-status-badge">Не проверялось</span>
+                        </div>
+                        <div class="list-row-sub" id="upd-last-checked">Последняя проверка: —</div>
+                    </div>
+
+                    <div class="settings-box">
+                        <div class="update-toggle-row">
+                            <div>
+                                <div class="list-row-title">Автопроверка при запуске</div>
+                                <div class="list-row-sub">Тихо пропускается без интернета</div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="toggle-auto-update" checked>
+                                <span class="switch-track"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-box">
+                        <h3 class="settings-box-title">GitHub репозиторий (owner/repo)</h3>
+                        <div class="inline-add" style="margin-bottom:0;">
+                            <input type="text" id="upd-repo-input" class="calc-input" placeholder="owner/repo">
+                            <button class="btn-add-sm ripple-btn" id="btn-save-repo">Сохранить</button>
+                        </div>
+                    </div>
+
+                    <button class="m-btn gold full ripple-btn" id="btn-check-update-now">Проверить обновления сейчас</button>
+                    <button class="m-btn secondary full ripple-btn" id="btn-demo-update">Показать демо окна обновления</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка: Доступно обновление -->
+    <div class="modal-overlay" id="modal-update" role="dialog" aria-modal="true">
+        <div class="modal-frame">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 class="modal-title">Доступно обновление</h2>
+                    <button class="modal-close" data-close="modal-update" aria-label="Закрыть">&times;</button>
+                </div>
+                <div class="update-hero">
+                    <div class="update-badge-ring">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </div>
+                    <div class="update-ver-pill num" id="upd-modal-ver">v2.0.0 → v2.1.0</div>
+                    <div class="update-meta" id="upd-modal-meta"></div>
+                </div>
+                <div class="update-changelog-wrap">
+                    <div class="update-changelog-title">Что нового:</div>
+                    <div class="update-changelog-body" id="upd-modal-changelog"></div>
+                </div>
+                <div class="modal-btn-grid">
+                    <button class="m-btn gold full shimmer-sweep ripple-btn" id="btn-update-download">Скачать обновление</button>
+                    <button class="m-btn secondary ripple-btn" id="btn-update-later">Позже</button>
+                    <button class="m-btn secondary ripple-btn" id="btn-update-skip">Пропустить версию</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка: Переименование станка (без prompt) -->
+    <div class="modal-overlay" id="modal-rename-tpa" role="dialog" aria-modal="true">
+        <div class="modal-frame">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <h2 class="modal-title">Переименовать станок</h2>
+                    <button class="modal-close" data-close="modal-rename-tpa" aria-label="Закрыть">&times;</button>
+                </div>
+                <input type="text" id="rename-tpa-input" class="calc-input" placeholder="Новое название">
+                <div class="modal-btn-grid">
+                    <button class="m-btn secondary ripple-btn" data-close="modal-rename-tpa">Отмена</button>
+                    <button class="m-btn gold ripple-btn" id="btn-rename-tpa-save">Сохранить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* ======================================================================
+               1. БЕЗОПАСНОЕ ХРАНИЛИЩЕ (С FALLBACK В ПАМЯТИ ДЛЯ SANDBOX IFRAME)
+               ====================================================================== */
+            var STORAGE_KEY = 'tpa_royal_burgundy_v4';
+            var memoryStorage = {};
+
+            function safeGetItem(key) {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (e) {
+                    return memoryStorage[key] || null;
+                }
+            }
+
+            function safeSetItem(key, value) {
+                memoryStorage[key] = value;
+                try {
+                    window.localStorage.setItem(key, value);
+                } catch (e) {
+                    // Игнорируем SecurityError в песочнице
+                }
+            }
+
+            /* ======================================================================
+               2. СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+               ====================================================================== */
+            var DEFAULT_MACHINES = [
+                'ТПА 1', 'ТПА 2', 'ТПА 3', 'ТПА 4', 'ТПА 5', 'ТПА 6',
+                'ТПА 7', 'ТПА 8', 'ТПА 9', 'ТПА 10', 'ТПА 11', 'ТПА 12',
+                'ТПА 13', 'Малыш'
+            ];
+
+            var DEFAULT_MATERIALS = ['ПВХ серый', 'ПВХ коричневый', 'АБС', 'PP'];
+            var APP_VERSION = '2.0.0';
+            var DEFAULT_REPO = 'kulikartemtop-hash/tpa-calculator-android';
+            var SKIPPED_VER_KEY = 'tpa_skipped_version';
+
+            var state = {
+                machines: DEFAULT_MACHINES.slice(),
+                materials: DEFAULT_MATERIALS.slice(),
+                records: {},
+                presets: [],
+                history: [],
+                updateSettings: {
+                    autoCheck: true,
+                    repo: DEFAULT_REPO,
+                    lastChecked: ''
+                },
+                filter: 'all',
+                activeTab: 'calc'
+            };
+
+            var latestReleaseCache = null;
+            var updateStatusText = 'Не проверялось';
+            var updateStatusType = '';
+            var toastTimer = null;
+            var flashTimer = null;
+            var newPresetMat = DEFAULT_MATERIALS[0];
+            var renamingIdx = -1;
+
+            function defaultRecord() {
+                return {
+                    active: true,
+                    expanded: false,
+                    mat: state.materials[0] || '',
+                    perBox: '',
+                    boxes: '',
+                    defect: '',
+                    weight: '',
+                    batchPrev: ''
+                };
+            }
+
+            function ensureRecords() {
+                for (var i = 0; i < state.machines.length; i++) {
+                    var name = state.machines[i];
+                    if (!state.records[name]) {
+                        state.records[name] = defaultRecord();
+                    } else if (state.materials.indexOf(state.records[name].mat) === -1) {
+                        state.records[name].mat = state.materials[0] || '';
+                    }
+                }
+            }
+
+            function loadState() {
+                try {
+                    var raw = safeGetItem(STORAGE_KEY);
+                    if (!raw && window.TpaAndroid && typeof window.TpaAndroid.getLegacyState === 'function') {
+                        var legacyText = window.TpaAndroid.getLegacyState();
+                        if (legacyText) {
+                            var legacy = JSON.parse(legacyText);
+                            var legacyMachines = [];
+                            var legacyData = JSON.parse(legacy.data || '[]');
+                            var legacyCollapsed = JSON.parse(legacy.collapsed || '{}');
+                            var legacyHistory = JSON.parse(legacy.history || '[]');
+                            var legacyTemplates = JSON.parse(legacy.templates || '[]');
+                            var partPresets = [];
+                            state.machines = DEFAULT_MACHINES.slice();
+                            state.materials = DEFAULT_MATERIALS.slice();
+                            state.records = {};
+                            for (var i = 0; i < state.machines.length; i++) {
+                                var machine = state.machines[i];
+                                var oldMachine = legacyData[i] || {};
+                                var oldParts = Array.isArray(oldMachine.parts) ? oldMachine.parts : [];
+                                var oldPart = oldParts[0] || oldMachine;
+                                var material = oldPart.material || DEFAULT_MATERIALS[0];
+                                if (material && state.materials.indexOf(material) === -1) state.materials.push(material);
+                                state.records[machine] = {
+                                    active: oldMachine.enabled !== false,
+                                    expanded: !!legacyCollapsed[machine],
+                                    mat: material,
+                                    perBox: oldPart.perBox || '',
+                                    boxes: oldPart.boxes || '',
+                                    defect: oldPart.defect || '',
+                                    weight: oldPart.weight || '',
+                                    batchPrev: oldPart.batchTotal || ''
+                                };
+                                for (var p = 1; p < oldParts.length; p++) {
+                                    var extra = oldParts[p];
+                                    partPresets.push({
+                                        name: machine + ' · ' + (extra.name || ('Деталь ' + (p + 1))),
+                                        mat: extra.material || material,
+                                        weight: extra.weight || '',
+                                        perBox: extra.perBox || ''
+                                    });
+                                }
+                            }
+                            legacyTemplates.forEach(function (t) {
+                                state.presets.push({ name: t.name || 'Шаблон', mat: t.material || t.mat || DEFAULT_MATERIALS[0], weight: t.weight || '', perBox: t.perBox || '' });
+                            });
+                            state.presets = state.presets.concat(partPresets);
+                            state.history = legacyHistory.map(function (entry) {
+                                var entries = Array.isArray(entry.entries) ? entry.entries : [];
+                                var lines = ['📊 ОТЧЁТ СМЕНЫ', entry.date || ''];
+                                entries.forEach(function (e) {
+                                    lines.push('🏭 ' + (e.tpa || 'ТПА') + ' · ' + (e.partName || 'Деталь'));
+                                    lines.push('Материал: ' + (e.material || ''));
+                                    lines.push('Годные: ' + (e.good || 0) + ' шт · брак: ' + (e.defect || 0) + ' шт');
+                                    lines.push('Вес: ' + (e.weight || 0) + ' г');
+                                });
+                                return { date: entry.date || '', activeCount: entries.length, rawKg: 0, text: lines.join('\n') };
+                            });
+                            state.legacyBackup = legacy;
+                            state.updateSettings.autoCheck = true;
+                            state.updateSettings.repo = DEFAULT_REPO;
+                            raw = JSON.stringify({ migrated: true });
+                        }
+                    }
+                    if (raw) {
+                        var parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === 'object') {
+                            if (parsed.migrated) {
+                                // State was populated from the legacy Android store above.
+                            } else {
+                            if (Array.isArray(parsed.machines) && parsed.machines.length > 0) state.machines = parsed.machines;
+                            if (Array.isArray(parsed.materials) && parsed.materials.length > 0) state.materials = parsed.materials;
+                            if (parsed.records && typeof parsed.records === 'object') state.records = parsed.records;
+                            if (Array.isArray(parsed.presets)) state.presets = parsed.presets;
+                            if (Array.isArray(parsed.history)) state.history = parsed.history;
+                            if (parsed.legacyBackup) state.legacyBackup = parsed.legacyBackup;
+                            if (parsed.updateSettings && typeof parsed.updateSettings === 'object') {
+                                state.updateSettings.autoCheck = parsed.updateSettings.autoCheck !== false;
+                                if (parsed.updateSettings.repo) state.updateSettings.repo = String(parsed.updateSettings.repo);
+                                if (parsed.updateSettings.lastChecked) state.updateSettings.lastChecked = String(parsed.updateSettings.lastChecked);
+                            }
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // Используем дефолтное состояние при битом JSON
+                }
+                ensureRecords();
+            }
+
+            function saveState() {
+                try {
+                    safeSetItem(STORAGE_KEY, JSON.stringify({
+                        machines: state.machines,
+                        materials: state.materials,
+                        records: state.records,
+                        presets: state.presets,
+                        history: state.history,
+                        legacyBackup: state.legacyBackup || null,
+                        updateSettings: state.updateSettings
+                    }));
+                } catch (e) {}
+            }
+
+            /* ======================================================================
+               3. УТИЛИТЫ И ФОРМАТИРОВАНИЕ
+               ====================================================================== */
+            function esc(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function sanitizeInt(val) {
+                return String(val || '').replace(/[^\d]/g, '');
+            }
+
+            function sanitizeDecimal(val) {
+                var s = String(val || '').replace(/,/g, '.').replace(/[^0-9.]/g, '');
+                var parts = s.split('.');
+                if (parts.length > 2) s = parts[0] + '.' + parts.slice(1).join('');
+                return s;
+            }
+
+            function num(val) {
+                var n = parseFloat(String(val || '').replace(',', '.'));
+                return (!isNaN(n) && n > 0) ? n : 0;
+            }
+
+            function fmtInt(n) {
+                return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+            }
+
+            function fmtKg(n) {
+                return n.toFixed(3);
+            }
+
+            function showToast(msg) {
+                var el = document.getElementById('toast');
+                if (!el) return;
+                el.textContent = msg;
+                el.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+            }
+
+            function flashKpiBar() {
+                var bar = document.getElementById('live-kpi-bar');
+                if (!bar) return;
+                bar.classList.add('flash');
+                clearTimeout(flashTimer);
+                flashTimer = setTimeout(function () { bar.classList.remove('flash'); }, 300);
+            }
+
+            function openModal(id) {
+                var el = document.getElementById(id);
+                if (el) el.classList.add('open');
+            }
+
+            function closeModal(id) {
+                var el = document.getElementById(id);
+                if (el) el.classList.remove('open');
+            }
+
+            /* ======================================================================
+               4. МАТЕМАТИКА (СТРОГО ПО СМЕНЕ + ИНДИВИДУАЛЬНАЯ ПАРТИЯ СТАНКА)
+               ====================================================================== */
+            function calcMachine(name) {
+                var rec = state.records[name] || defaultRecord();
+                var perBox = num(rec.perBox);
+                var boxes = num(rec.boxes);
+                var defectParts = num(rec.defect);
+                var weight = num(rec.weight);
+                var batchPrev = num(rec.batchPrev);
+
+                var goodParts = perBox * boxes;
+                var goodWeightKg = (goodParts * weight) / 1000;
+                var defectWeightKg = (defectParts * weight) / 1000;
+                var rawTotalKg = goodWeightKg + defectWeightKg;
+
+                // Индивидуальная партия конкретного станка
+                var machineBatchParts = batchPrev + goodParts;
+                var machineBatchWeightKg = (machineBatchParts * weight) / 1000;
+
+                var hasData = (goodParts > 0 || defectParts > 0 || batchPrev > 0);
+
+                return {
+                    name: name,
+                    active: !!rec.active,
+                    expanded: !!rec.expanded,
+                    mat: rec.mat || state.materials[0] || '',
+                    goodParts: goodParts,
+                    defectParts: defectParts,
+                    goodWeightKg: goodWeightKg,
+                    defectWeightKg: defectWeightKg,
+                    rawTotalKg: rawTotalKg,
+                    batchPrev: batchPrev,
+                    machineBatchParts: machineBatchParts,
+                    machineBatchWeightKg: machineBatchWeightKg,
+                    hasData: hasData
+                };
+            }
+
+            function calcSummary() {
+                var items = [];
+                var materialTotals = {};
+                var grandGoodParts = 0;
+                var grandDefectParts = 0;
+                var grandGoodKg = 0;
+                var grandDefectKg = 0;
+                var grandRawKg = 0;
+                var activeCount = 0;
+                var idleCount = 0;
+
+                for (var i = 0; i < state.machines.length; i++) {
+                    var m = calcMachine(state.machines[i]);
+                    if (m.active) activeCount++;
+                    else idleCount++;
+
+                    if (m.active && m.hasData) {
+                        items.push(m);
+                        grandGoodParts += m.goodParts;
+                        grandDefectParts += m.defectParts;
+                        grandGoodKg += m.goodWeightKg;
+                        grandDefectKg += m.defectWeightKg;
+                        grandRawKg += m.rawTotalKg;
+
+                        if (!materialTotals[m.mat]) {
+                            materialTotals[m.mat] = {
+                                mat: m.mat,
+                                rawTotalKg: 0,
+                                goodKg: 0,
+                                defectKg: 0
+                            };
+                        }
+                        materialTotals[m.mat].rawTotalKg += m.rawTotalKg;
+                        materialTotals[m.mat].goodKg += m.goodWeightKg;
+                        materialTotals[m.mat].defectKg += m.defectWeightKg;
+                    }
+                }
+
+                return {
+                    items: items,
+                    materialTotals: materialTotals,
+                    grandGoodParts: grandGoodParts,
+                    grandDefectParts: grandDefectParts,
+                    grandGoodKg: grandGoodKg,
+                    grandDefectKg: grandDefectKg,
+                    grandRawKg: grandRawKg,
+                    activeCount: activeCount,
+                    idleCount: idleCount
+                };
+            }
+
+            /* ======================================================================
+               5. РЕНДЕР КАРТОЧЕК ТПА
+               ====================================================================== */
+            function miniKpiHtml(m) {
+                if (!m.hasData) return '<span class="kpi-muted">Нет данных за смену</span>';
+                var arr = ['<span class="kpi-good">Гот: ' + fmtInt(m.goodParts) + ' шт</span>'];
+                if (m.defectParts > 0) arr.push('<span class="kpi-defect">Брак: ' + fmtInt(m.defectParts) + ' шт</span>');
+                if (m.batchPrev > 0) arr.push('<span class="kpi-batch">Партия: ' + fmtInt(m.machineBatchParts) + ' шт</span>');
+                return arr.join('<span>·</span>');
+            }
+
+            function liveStripHtml(m) {
+                return '<div class="strip-cell"><span class="strip-lbl">Готовые за смену</span><span class="strip-val good">' + fmtInt(m.goodParts) + ' шт · ' + fmtKg(m.goodWeightKg) + ' кг</span></div>' +
+                    '<div class="strip-cell"><span class="strip-lbl">Брак за смену</span><span class="strip-val defect">' + fmtInt(m.defectParts) + ' шт · ' + fmtKg(m.defectWeightKg) + ' кг</span></div>' +
+                    '<div class="strip-cell" style="grid-column:1 / -1;"><span class="strip-lbl">Расход сырья смены (готовые + брак)</span><span class="strip-val gold">' + fmtKg(m.rawTotalKg) + ' кг</span></div>';
+            }
+
+            function batchLiveText(m) {
+                return 'Партия станка: ' + fmtInt(m.machineBatchParts) + ' шт / ' + fmtKg(m.machineBatchWeightKg) + ' кг';
+            }
+
+            function renderMachines() {
+                var container = document.getElementById('tpa-container');
+                if (!container) return;
+
+                var html = '';
+                for (var i = 0; i < state.machines.length; i++) {
+                    var name = state.machines[i];
+                    var rec = state.records[name];
+                    var m = calcMachine(name);
+
+                    var hidden = (state.filter === 'active' && !m.active) || (state.filter === 'idle' && m.active);
+                    var cls = 'tpa-card' + (m.expanded ? ' is-expanded' : '') + (!m.active ? ' is-idle' : '') + (hidden ? ' is-hidden' : '');
+
+                    var presetHtml = '';
+                    if (state.presets.length > 0) {
+                        presetHtml = '<div class="preset-bar"><span class="preset-bar-lbl">Шаблоны:</span>';
+                        for (var p = 0; p < state.presets.length; p++) {
+                            presetHtml += '<button type="button" class="preset-chip ripple-btn" data-idx="' + i + '" data-preset="' + p + '">' + esc(state.presets[p].name) + '</button>';
+                        }
+                        presetHtml += '</div>';
+                    }
+
+                    var matPillsHtml = '';
+                    for (var j = 0; j < state.materials.length; j++) {
+                        var mat = state.materials[j];
+                        var isAct = (rec.mat === mat) ? ' active' : '';
+                        matPillsHtml += '<button type="button" class="mat-pill' + isAct + '" data-idx="' + i + '" data-mat="' + esc(mat) + '">' + esc(mat) + '</button>';
+                    }
+
+                    html += '<article class="' + cls + '" data-idx="' + i + '">' +
+                        '<div class="tpa-card-inner">' +
+                            '<div class="tpa-header" data-action="toggle-expand" data-idx="' + i + '">' +
+                                '<div class="tpa-header-left">' +
+                                    '<div class="tpa-title-row">' +
+                                        '<span class="pulse-dot"></span>' +
+                                        '<span class="tpa-name">' + esc(name) + '</span>' +
+                                        '<span class="mat-badge" id="mat-badge-' + i + '">' + esc(rec.mat) + '</span>' +
+                                    '</div>' +
+                                    '<div class="tpa-mini-kpi num" id="mini-kpi-' + i + '">' + miniKpiHtml(m) + '</div>' +
+                                '</div>' +
+                                '<div class="tpa-header-right">' +
+                                    '<div class="work-switch-box" data-stop="true">' +
+                                        '<span class="work-switch-lbl">' + (m.active ? 'В работе' : 'Простой') + '</span>' +
+                                        '<label class="switch">' +
+                                            '<input type="checkbox" class="work-toggle" data-idx="' + i + '"' + (m.active ? ' checked' : '') + '>' +
+                                            '<span class="switch-track"></span>' +
+                                        '</label>' +
+                                    '</div>' +
+                                    '<div class="chevron">' +
+                                        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>' +
+                                    '</div>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="tpa-collapse-wrap">' +
+                                '<div class="tpa-collapse-inner">' +
+                                    '<div class="tpa-body">' +
+                                        presetHtml +
+                                        '<div>' +
+                                            '<div class="field-label" style="margin-bottom:6px;">Сырьё (пластик)</div>' +
+                                            '<div class="mat-pills">' + matPillsHtml + '</div>' +
+                                        '</div>' +
+                                        '<div class="form-grid">' +
+                                            '<div class="form-field">' +
+                                                '<label class="field-label good">Готовые: шт. в кор.</label>' +
+                                                '<input type="text" class="calc-input" data-idx="' + i + '" data-field="perBox" inputmode="numeric" placeholder="0" value="' + esc(rec.perBox) + '">' +
+                                            '</div>' +
+                                            '<div class="form-field">' +
+                                                '<label class="field-label good">Готовые: кол-во кор.</label>' +
+                                                '<input type="text" class="calc-input" data-idx="' + i + '" data-field="boxes" inputmode="numeric" placeholder="0" value="' + esc(rec.boxes) + '">' +
+                                            '</div>' +
+                                            '<div class="form-field">' +
+                                                '<label class="field-label defect">Брак (шт)</label>' +
+                                                '<input type="text" class="calc-input input-defect" data-idx="' + i + '" data-field="defect" inputmode="numeric" placeholder="0" value="' + esc(rec.defect) + '">' +
+                                            '</div>' +
+                                            '<div class="form-field">' +
+                                                '<label class="field-label">Вес 1 дет. (г)</label>' +
+                                                '<input type="text" class="calc-input" data-idx="' + i + '" data-field="weight" inputmode="decimal" placeholder="0.000" value="' + esc(rec.weight) + '">' +
+                                            '</div>' +
+                                        '</div>' +
+                                        '<div class="batch-box">' +
+                                            '<div class="batch-box-head">' +
+                                                '<span class="batch-box-title">Индивидуальная партия станка</span>' +
+                                                '<span class="batch-box-live num" id="batch-live-' + i + '">' + batchLiveText(m) + '</span>' +
+                                            '</div>' +
+                                            '<div class="form-field">' +
+                                                '<label class="field-label batch">Партия ранее (шт)</label>' +
+                                                '<input type="text" class="calc-input input-batch" data-idx="' + i + '" data-field="batchPrev" inputmode="numeric" placeholder="0" value="' + esc(rec.batchPrev) + '">' +
+                                            '</div>' +
+                                        '</div>' +
+                                        '<div class="card-live-strip num" id="live-strip-' + i + '">' + liveStripHtml(m) + '</div>' +
+                                    '</div>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</article>';
+                }
+                container.innerHTML = html;
+            }
+
+            /* ======================================================================
+               6. ОБНОВЛЕНИЕ KPI И ВКЛАДКИ «ДЛЯ НАЛАДЧИКА»
+               ====================================================================== */
+            function updateUI(withFlash) {
+                var sum = calcSummary();
+
+                document.getElementById('kpi-active').textContent = sum.activeCount + ' / ' + state.machines.length;
+                document.getElementById('kpi-good-parts').textContent = fmtInt(sum.grandGoodParts) + ' шт';
+                document.getElementById('kpi-good-kg').textContent = fmtKg(sum.grandGoodKg) + ' кг';
+                document.getElementById('kpi-defect-parts').textContent = fmtInt(sum.grandDefectParts) + ' шт';
+                document.getElementById('kpi-defect-kg').textContent = fmtKg(sum.grandDefectKg) + ' кг';
+                document.getElementById('kpi-raw-kg').textContent = fmtKg(sum.grandRawKg) + ' кг';
+
+                if (withFlash) flashKpiBar();
+
+                document.getElementById('filter-all').textContent = 'Все (' + state.machines.length + ')';
+                document.getElementById('filter-active').textContent = 'В работе (' + sum.activeCount + ')';
+                document.getElementById('filter-idle').textContent = 'Простой (' + sum.idleCount + ')';
+
+                var badge = document.getElementById('summary-badge');
+                badge.textContent = sum.items.length;
+                badge.classList.toggle('visible', sum.items.length > 0);
+
+                var hDot = document.getElementById('history-dot');
+                if (hDot) hDot.classList.toggle('visible', state.history.length > 0);
+
+                renderSummary(sum);
+            }
+
+            function renderSummary(sum) {
+                var container = document.getElementById('summary-container');
+                var actions = document.getElementById('summary-actions');
+                if (!container || !actions) return;
+
+                if (sum.items.length === 0) {
+                    container.innerHTML = '<div class="empty-state"><strong>Нет активных данных</strong>Заполните показатели во вкладке «Калькулятор» у станков в статусе «В работе».</div>';
+                    actions.classList.add('hidden');
+                    return;
+                }
+
+                actions.classList.remove('hidden');
+
+                var totalParts = sum.grandGoodParts + sum.grandDefectParts;
+                var goodPct = totalParts > 0 ? (sum.grandGoodParts / totalParts) * 100 : 100;
+                var defectPct = totalParts > 0 ? (sum.grandDefectParts / totalParts) * 100 : 0;
+
+                var html = '';
+
+                // Hero-блок (без общих партий)
+                html += '<div class="hero-summary"><div class="hero-summary-inner shimmer-sweep num">' +
+                    '<div class="hero-label">Расход сырья за смену (готовые + брак)</div>' +
+                    '<div class="hero-tonnage">' + fmtKg(sum.grandRawKg) + ' кг</div>' +
+                    '<div class="hero-sub-grid">' +
+                        '<div class="hero-sub-item"><span class="hero-sub-lbl">Готовые за смену</span><span class="hero-sub-val good">' + fmtInt(sum.grandGoodParts) + ' шт · ' + fmtKg(sum.grandGoodKg) + ' кг</span></div>' +
+                        '<div class="hero-sub-item"><span class="hero-sub-lbl">Брак за смену</span><span class="hero-sub-val defect">' + fmtInt(sum.grandDefectParts) + ' шт · ' + fmtKg(sum.grandDefectKg) + ' кг</span></div>' +
+                    '</div>' +
+                '</div></div>';
+
+                // Шкала качества Годные / Брак (%)
+                html += '<div class="quality-card"><div class="quality-card-inner num">' +
+                    '<div class="quality-head">' +
+                        '<span style="color:var(--good);">Годные: ' + goodPct.toFixed(1) + '%</span>' +
+                        '<span style="color:var(--defect);">Брак: ' + defectPct.toFixed(1) + '%</span>' +
+                    '</div>' +
+                    '<div class="quality-track">' +
+                        '<div class="quality-good" style="width:' + goodPct.toFixed(1) + '%;"></div>' +
+                        '<div class="quality-defect" style="width:' + defectPct.toFixed(1) + '%;"></div>' +
+                    '</div>' +
+                '</div></div>';
+
+                // Итого по сырью за смену
+                html += '<div class="section-heading">Итого по сырью за смену</div><div class="summary-stack num">';
+                var matKeys = Object.keys(sum.materialTotals);
+                for (var k = 0; k < matKeys.length; k++) {
+                    var mt = sum.materialTotals[matKeys[k]];
+                    var sharePct = sum.grandRawKg > 0 ? Math.min(100, (mt.rawTotalKg / sum.grandRawKg) * 100) : 0;
+                    html += '<div class="summary-card"><div class="summary-card-inner">' +
+                        '<div class="summary-head">' +
+                            '<div class="summary-title">' + esc(mt.mat) + ' <span class="mat-badge">' + sharePct.toFixed(0) + '%</span></div>' +
+                            '<div class="summary-total">' + fmtKg(mt.rawTotalKg) + ' кг</div>' +
+                        '</div>' +
+                        '<div class="mat-progress-track"><div class="mat-progress-fill" style="width:' + sharePct.toFixed(1) + '%;"></div></div>' +
+                        '<div class="stat-rows">' +
+                            '<div class="stat-row"><span class="stat-lbl">Готовые за смену:</span><span class="stat-val good">' + fmtKg(mt.goodKg) + ' кг</span></div>' +
+                            '<div class="stat-row"><span class="stat-lbl">Брак за смену:</span><span class="stat-val defect">' + fmtKg(mt.defectKg) + ' кг</span></div>' +
+                            '<div class="stat-row"><span class="stat-lbl">Всего сырья смены:</span><span class="stat-val gold">' + fmtKg(mt.rawTotalKg) + ' кг</span></div>' +
+                        '</div>' +
+                    '</div></div>';
+                }
+                html += '</div>';
+
+                // Детализация по станкам
+                html += '<div class="section-heading">Детализация по станкам</div><div class="summary-stack num">';
+                for (var i = 0; i < sum.items.length; i++) {
+                    var it = sum.items[i];
+                    var batchLine = '';
+                    if (it.batchPrev > 0) {
+                        batchLine = '<div class="stat-row"><span class="stat-lbl">Партия станка:</span><span class="stat-val batch">ранее ' + fmtInt(it.batchPrev) + ' + смена ' + fmtInt(it.goodParts) + ' = ' + fmtInt(it.machineBatchParts) + ' шт (' + fmtKg(it.machineBatchWeightKg) + ' кг)</span></div>';
+                    }
+                    html += '<div class="summary-card"><div class="summary-card-inner">' +
+                        '<div class="summary-head">' +
+                            '<div class="summary-title">' + esc(it.name) + ' <span class="mat-badge">' + esc(it.mat) + '</span></div>' +
+                            '<div class="summary-total">' + fmtKg(it.rawTotalKg) + ' кг</div>' +
+                        '</div>' +
+                        '<div class="stat-rows">' +
+                            '<div class="stat-row"><span class="stat-lbl">Готовые за смену:</span><span class="stat-val good">' + fmtInt(it.goodParts) + ' шт (' + fmtKg(it.goodWeightKg) + ' кг)</span></div>' +
+                            '<div class="stat-row"><span class="stat-lbl">Брак за смену:</span><span class="stat-val defect">' + fmtInt(it.defectParts) + ' шт (' + fmtKg(it.defectWeightKg) + ' кг)</span></div>' +
+                            '<div class="stat-row"><span class="stat-lbl">Расход сырья смены:</span><span class="stat-val gold">' + fmtKg(it.rawTotalKg) + ' кг</span></div>' +
+                            batchLine +
+                        '</div>' +
+                    '</div></div>';
+                }
+                html += '</div>';
+
+                container.innerHTML = html;
+            }
+
+            /* ======================================================================
+               7. ТЕКСТОВЫЙ ОТЧЁТ И ОТПРАВКА
+               ====================================================================== */
+            function buildReport() {
+                var sum = calcSummary();
+                var now = new Date();
+                var dateStr = now.toLocaleDateString('ru-RU') + ' ' + now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+                var lines = [];
+                lines.push('ОТЧЁТ ПО СМЕНЕ ТПА');
+                lines.push('Дата: ' + dateStr);
+                lines.push('━━━━━━━━━━━━━━━━━━━━');
+
+                for (var i = 0; i < sum.items.length; i++) {
+                    var it = sum.items[i];
+                    lines.push(it.name + ' (' + it.mat + ')');
+                    lines.push('  Готовые за смену: ' + fmtInt(it.goodParts) + ' шт (' + fmtKg(it.goodWeightKg) + ' кг)');
+                    if (it.defectParts > 0) {
+                        lines.push('  Брак за смену: ' + fmtInt(it.defectParts) + ' шт (' + fmtKg(it.defectWeightKg) + ' кг)');
+                    }
+                    lines.push('  Расход сырья смены: ' + fmtKg(it.rawTotalKg) + ' кг');
+                    if (it.batchPrev > 0) {
+                        lines.push('  Партия станка: ранее ' + fmtInt(it.batchPrev) + ' + смена ' + fmtInt(it.goodParts) + ' = ' + fmtInt(it.machineBatchParts) + ' шт (' + fmtKg(it.machineBatchWeightKg) + ' кг)');
+                    }
+                    lines.push('');
+                }
+
+                lines.push('━━━━━━━━━━━━━━━━━━━━');
+                lines.push('ИТОГО ПО СЫРЬЮ ЗА СМЕНУ:');
+                var matKeys = Object.keys(sum.materialTotals);
+                for (var j = 0; j < matKeys.length; j++) {
+                    var mt = sum.materialTotals[matKeys[j]];
+                    lines.push('• ' + mt.mat + ': ' + fmtKg(mt.rawTotalKg) + ' кг (готовые: ' + fmtKg(mt.goodKg) + ' кг | брак: ' + fmtKg(mt.defectKg) + ' кг)');
+                }
+
+                lines.push('━━━━━━━━━━━━━━━━━━━━');
+                lines.push('ОБЩИЕ ИТОГИ СМЕНЫ:');
+                lines.push('  Готовые: ' + fmtInt(sum.grandGoodParts) + ' шт (' + fmtKg(sum.grandGoodKg) + ' кг)');
+                lines.push('  Брак: ' + fmtInt(sum.grandDefectParts) + ' шт (' + fmtKg(sum.grandDefectKg) + ' кг)');
+                lines.push('  Всего сырья за смену: ' + fmtKg(sum.grandRawKg) + ' кг');
+
+                return { dateStr: dateStr, text: lines.join('\n'), sum: sum };
+            }
+
+            function openShareWithText(title, text) {
+                document.getElementById('share-modal-title').textContent = title || 'Отчёт по смене';
+                document.getElementById('report-preview').value = text;
+                var nativeBtn = document.getElementById('btn-native-share');
+                if (nativeBtn) {
+                    nativeBtn.style.display = (typeof navigator !== 'undefined' && typeof navigator.share === 'function') ? 'block' : 'none';
+                }
+                openModal('modal-share');
+            }
+
+            function copyTextFallback(text) {
+                var ta = document.getElementById('report-preview');
+                if (ta) {
+                    ta.focus();
+                    ta.select();
+                    try {
+                        var ok = document.execCommand('copy');
+                        if (ok) {
+                            showToast('Отчёт скопирован');
+                            return;
+                        }
+                    } catch (e) {}
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(function () {
+                        showToast('Отчёт скопирован');
+                    }).catch(function () {
+                        showToast('Выделите текст и скопируйте');
+                    });
+                } else {
+                    showToast('Выделите текст и скопируйте');
+                }
+            }
+
+            /* ======================================================================
+               8. ИСТОРИЯ СМЕН И НАСТРОЙКИ
+               ====================================================================== */
+            function renderHistory() {
+                var list = document.getElementById('history-list');
+                if (!list) return;
+                if (state.history.length === 0) {
+                    list.innerHTML = '<div class="empty-state" style="padding:24px 14px;"><strong>История пуста</strong>Сохраните смену во вкладке «Для наладчика».</div>';
+                    return;
+                }
+                var html = '';
+                for (var i = 0; i < state.history.length; i++) {
+                    var h = state.history[i];
+                    html += '<div class="list-row">' +
+                        '<div class="list-row-info">' +
+                            '<div class="list-row-title">' + esc(h.date) + '</div>' +
+                            '<div class="list-row-sub num">ТПА: ' + h.activeCount + ' · Сырьё смены: ' + fmtKg(h.rawKg) + ' кг</div>' +
+                        '</div>' +
+                        '<div class="row-actions">' +
+                            '<button class="mini-btn" data-h-view="' + i + '">Открыть</button>' +
+                            '<button class="mini-btn del" data-h-del="' + i + '">Удалить</button>' +
+                        '</div>' +
+                    '</div>';
+                }
+                list.innerHTML = html;
+            }
+
+            function renderSettings() {
+                // Пилюли сырья для нового шаблона
+                if (state.materials.indexOf(newPresetMat) === -1) newPresetMat = state.materials[0] || '';
+                var pillsEl = document.getElementById('new-preset-mat-pills');
+                if (pillsEl) {
+                    var ph = '';
+                    for (var m = 0; m < state.materials.length; m++) {
+                        var mat = state.materials[m];
+                        ph += '<button type="button" class="mat-pill' + (mat === newPresetMat ? ' active' : '') + '" data-pmat="' + esc(mat) + '">' + esc(mat) + '</button>';
+                    }
+                    pillsEl.innerHTML = ph;
+                }
+
+                // Список шаблонов
+                var pList = document.getElementById('settings-preset-list');
+                if (pList) {
+                    if (state.presets.length === 0) {
+                        pList.innerHTML = '<div class="modal-desc" style="text-align:center;">Шаблонов пока нет.</div>';
+                    } else {
+                        var plh = '';
+                        for (var p = 0; p < state.presets.length; p++) {
+                            var pr = state.presets[p];
+                            plh += '<div class="list-row">' +
+                                '<div class="list-row-info">' +
+                                    '<div class="list-row-title">' + esc(pr.name) + '</div>' +
+                                    '<div class="list-row-sub">' + esc(pr.mat) + ' · ' + esc(pr.weight) + ' г · ' + esc(pr.perBox || '0') + ' шт/кор</div>' +
+                                '</div>' +
+                                '<button class="mini-btn del" data-del-preset="' + p + '">Удалить</button>' +
+                            '</div>';
+                        }
+                        pList.innerHTML = plh;
+                    }
+                }
+
+                // Список станков
+                var tList = document.getElementById('settings-tpa-list');
+                if (tList) {
+                    var tlh = '';
+                    for (var i = 0; i < state.machines.length; i++) {
+                        tlh += '<div class="list-row">' +
+                            '<div class="list-row-info"><div class="list-row-title">' + esc(state.machines[i]) + '</div></div>' +
+                            '<div class="row-actions">' +
+                                '<button class="mini-btn" data-ren-tpa="' + i + '">Изм.</button>' +
+                                '<button class="mini-btn del" data-del-tpa="' + i + '">×</button>' +
+                            '</div>' +
+                        '</div>';
+                    }
+                    tList.innerHTML = tlh;
+                }
+
+                // Список сырья
+                var mList = document.getElementById('settings-mat-list');
+                if (mList) {
+                    var mlh = '';
+                    for (var j = 0; j < state.materials.length; j++) {
+                        mlh += '<div class="list-row">' +
+                            '<div class="list-row-info"><div class="list-row-title">' + esc(state.materials[j]) + '</div></div>' +
+                            '<button class="mini-btn del" data-del-mat="' + j + '">×</button>' +
+                        '</div>';
+                    }
+                    mList.innerHTML = mlh;
+                }
+
+                renderUpdateSettings();
+            }
+
+            /* ======================================================================
+               8.1. АВТОПРОВЕРКА ОБНОВЛЕНИЙ ЧЕРЕЗ GITHUB RELEASES
+               ====================================================================== */
+            function stripV(v) {
+                return String(v || '').trim().replace(/^[vV]/, '');
+            }
+
+            function compareVersions(remoteTag, currentVersion) {
+                var r = stripV(remoteTag).split('.').map(function (n) { return parseInt(n, 10) || 0; });
+                var c = stripV(currentVersion).split('.').map(function (n) { return parseInt(n, 10) || 0; });
+                var len = Math.max(r.length, c.length);
+                for (var i = 0; i < len; i++) {
+                    var rv = r[i] || 0;
+                    var cv = c[i] || 0;
+                    if (rv > cv) return 1;
+                    if (rv < cv) return -1;
+                }
+                return 0;
+            }
+
+            function formatChangelog(body) {
+                var raw = String(body || '').trim();
+                if (!raw) return '<p style="margin:0;">Улучшения стабильности и производительности.</p>';
+                var lines = raw.split(/\r?\n/);
+                var out = [];
+                var inList = false;
+                for (var i = 0; i < lines.length; i++) {
+                    var line = lines[i].trim();
+                    if (!line) continue;
+                    if (/^[-*•]\s+/.test(line)) {
+                        if (!inList) { out.push('<ul>'); inList = true; }
+                        out.push('<li>' + esc(line.replace(/^[-*•]\s+/, '')) + '</li>');
+                    } else {
+                        if (inList) { out.push('</ul>'); inList = false; }
+                        out.push('<p style="margin:0 0 6px;">' + esc(line.replace(/^#+\s*/, '')) + '</p>');
+                    }
+                }
+                if (inList) out.push('</ul>');
+                return out.join('');
+            }
+
+            function renderUpdateSettings() {
+                var verEl = document.getElementById('upd-current-ver');
+                if (verEl) verEl.textContent = 'v' + APP_VERSION;
+
+                var badgeEl = document.getElementById('upd-status-badge');
+                if (badgeEl) {
+                    badgeEl.textContent = updateStatusText;
+                    badgeEl.className = 'update-status-badge' + (updateStatusType ? ' ' + updateStatusType : '');
+                }
+
+                var lastEl = document.getElementById('upd-last-checked');
+                if (lastEl) {
+                    lastEl.textContent = 'Последняя проверка: ' + (state.updateSettings.lastChecked || '—');
+                }
+
+                var toggleEl = document.getElementById('toggle-auto-update');
+                if (toggleEl) toggleEl.checked = !!state.updateSettings.autoCheck;
+
+                var repoEl = document.getElementById('upd-repo-input');
+                if (repoEl && document.activeElement !== repoEl) {
+                    repoEl.value = state.updateSettings.repo || DEFAULT_REPO;
+                }
+            }
+
+            function openUpdateModal(rel) {
+                latestReleaseCache = rel;
+                var cleanVer = stripV(rel.version);
+                document.getElementById('upd-modal-ver').textContent = 'v' + APP_VERSION + ' → v' + cleanVer;
+
+                var metaParts = [];
+                if (rel.date) metaParts.push(rel.date);
+                if (rel.apkName && rel.apkSizeMb) metaParts.push(rel.apkName + ' (' + rel.apkSizeMb + ' МБ)');
+                else if (rel.apkName) metaParts.push(rel.apkName);
+                document.getElementById('upd-modal-meta').textContent = metaParts.join(' · ');
+
+                document.getElementById('upd-modal-changelog').innerHTML = formatChangelog(rel.body);
+                openModal('modal-update');
+            }
+
+            function showDemoUpdateModal() {
+                closeModal('modal-settings');
+                openUpdateModal({
+                    version: '2.1.0',
+                    date: new Date().toLocaleDateString('ru-RU'),
+                    apkName: 'tpa-calculator-v2.1.0.apk',
+                    apkSizeMb: '4.2',
+                    downloadUrl: 'https://github.com/' + (state.updateSettings.repo || DEFAULT_REPO) + '/releases',
+                    body: '- Добавлена автопроверка обновлений через GitHub Releases\n- Улучшена плавность интерфейса на Android\n- Исправлены мелкие недочёты в экспорте отчётов',
+                    isDemo: true
+                });
+            }
+
+            function checkForUpdates(isManual) {
+                var repo = (state.updateSettings.repo || DEFAULT_REPO).trim();
+                var checkBtn = document.getElementById('btn-check-update-now');
+                var dotEl = document.getElementById('version-dot');
+
+                if (!repo || repo.indexOf('/') === -1) {
+                    if (isManual) showToast('Укажите репозиторий в формате owner/repo');
+                    return;
+                }
+
+                if (isManual && checkBtn) {
+                    checkBtn.disabled = true;
+                    checkBtn.innerHTML = '<span class="spin-icon">⟳</span> Проверка...';
+                }
+
+                var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                var timeoutId = setTimeout(function () {
+                    if (controller) controller.abort();
+                }, 3500);
+
+                var url = 'https://api.github.com/repos/' + repo + '/releases/latest';
+
+                fetch(url, {
+                    headers: { 'Accept': 'application/vnd.github+json' },
+                    signal: controller ? controller.signal : undefined
+                })
+                .then(function (res) {
+                    clearTimeout(timeoutId);
+                    if (res.status === 404) {
+                        var err404 = new Error('NO_RELEASES');
+                        err404.code = 404;
+                        throw err404;
+                    }
+                    if (!res.ok) throw new Error('HTTP_' + res.status);
+                    return res.json();
+                })
+                .then(function (data) {
+                    var now = new Date();
+                    state.updateSettings.lastChecked = now.toLocaleDateString('ru-RU') + ' ' + now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    saveState();
+
+                    var remoteTag = data.tag_name || data.name || '';
+                    var cleanRemote = stripV(remoteTag);
+                    var cmp = compareVersions(cleanRemote, APP_VERSION);
+
+                    if (cmp > 0) {
+                        var downloadUrl = data.html_url || ('https://github.com/' + repo + '/releases');
+                        var apkName = '';
+                        var apkSizeMb = '';
+                        if (Array.isArray(data.assets)) {
+                            for (var i = 0; i < data.assets.length; i++) {
+                                var a = data.assets[i];
+                                if (a && a.name && /\.apk$/i.test(a.name) && a.browser_download_url) {
+                                    downloadUrl = a.browser_download_url;
+                                    apkName = a.name;
+                                    if (a.size) apkSizeMb = (a.size / (1024 * 1024)).toFixed(1);
+                                    break;
+                                }
+                            }
+                        }
+
+                        var pubDate = data.published_at ? new Date(data.published_at).toLocaleDateString('ru-RU') : '';
+                        var relInfo = {
+                            version: cleanRemote,
+                            date: pubDate,
+                            apkName: apkName,
+                            apkSizeMb: apkSizeMb,
+                            downloadUrl: downloadUrl,
+                            body: data.body || ''
+                        };
+
+                        updateStatusText = 'Доступна v' + cleanRemote;
+                        updateStatusType = '';
+                        if (dotEl) dotEl.classList.add('visible');
+                        renderUpdateSettings();
+
+                        var skipped = safeGetItem(SKIPPED_VER_KEY) || '';
+                        if (isManual || skipped !== cleanRemote) {
+                            closeModal('modal-settings');
+                            openUpdateModal(relInfo);
+                        }
+                    } else {
+                        updateStatusText = 'Установлена последняя';
+                        updateStatusType = 'ok';
+                        if (dotEl) dotEl.classList.remove('visible');
+                        renderUpdateSettings();
+                        if (isManual) showToast('У вас последняя версия (v' + APP_VERSION + ')');
+                    }
+                })
+                .catch(function (err) {
+                    clearTimeout(timeoutId);
+                    if (!isManual) return; // При автозапуске полностью тихо
+                    if (err && err.code === 404) {
+                        updateStatusText = 'Релизов пока нет';
+                        updateStatusType = '';
+                        showToast('В репозитории пока нет опубликованных релизов');
+                    } else {
+                        updateStatusText = 'Нет сети / ошибка';
+                        updateStatusType = 'err';
+                        showToast('Не удалось проверить обновления (нет сети)');
+                    }
+                    renderUpdateSettings();
+                })
+                .finally(function () {
+                    if (isManual && checkBtn) {
+                        checkBtn.disabled = false;
+                        checkBtn.textContent = 'Проверить обновления сейчас';
+                    }
+                });
+            }
+
+            /* ======================================================================
+               9. ПРИВЯЗКА ВСЕХ СОБЫТИЙ ИНТЕРФЕЙСА
+               ====================================================================== */
+            function bindEvents() {
+                // Ripple-эффект для кнопок
+                document.addEventListener('click', function (e) {
+                    var btn = e.target.closest('.ripple-btn');
+                    if (!btn) return;
+                    var rect = btn.getBoundingClientRect();
+                    var size = Math.max(rect.width, rect.height);
+                    var wave = document.createElement('span');
+                    wave.className = 'ripple-wave';
+                    wave.style.width = size + 'px';
+                    wave.style.height = size + 'px';
+                    wave.style.left = (e.clientX - rect.left - size / 2) + 'px';
+                    wave.style.top = (e.clientY - rect.top - size / 2) + 'px';
+                    btn.appendChild(wave);
+                    setTimeout(function () { wave.remove(); }, 500);
+                });
+
+                // Свернуть / развернуть все карточки ТПА
+                document.getElementById('btn-toggle-all').addEventListener('click', function () {
+                    var anyCollapsed = false;
+                    for (var i = 0; i < state.machines.length; i++) {
+                        if (!state.records[state.machines[i]].expanded) {
+                            anyCollapsed = true;
+                            break;
+                        }
+                    }
+                    for (var j = 0; j < state.machines.length; j++) {
+                        state.records[state.machines[j]].expanded = anyCollapsed;
+                    }
+                    saveState();
+                    var cards = document.querySelectorAll('.tpa-card');
+                    for (var k = 0; k < cards.length; k++) {
+                        cards[k].classList.toggle('is-expanded', anyCollapsed);
+                    }
+                    showToast(anyCollapsed ? 'Все карточки развёрнуты' : 'Все карточки свёрнуты');
+                });
+
+                // Кнопки истории и настроек в шапке
+                document.getElementById('btn-history').addEventListener('click', function () {
+                    renderHistory();
+                    openModal('modal-history');
+                });
+
+                document.getElementById('btn-settings').addEventListener('click', function () {
+                    renderSettings();
+                    openModal('modal-settings');
+                });
+
+                // Переключение вкладок (Калькулятор / Для наладчика)
+                var segTabs = document.getElementById('segmented-tabs');
+                var tabBtns = segTabs.querySelectorAll('.seg-tab-btn');
+                for (var t = 0; t < tabBtns.length; t++) {
+                    tabBtns[t].addEventListener('click', function () {
+                        var target = this.getAttribute('data-tab');
+                        state.activeTab = target;
+                        segTabs.setAttribute('data-active', target);
+                        for (var b = 0; b < tabBtns.length; b++) {
+                            tabBtns[b].classList.toggle('active', tabBtns[b].getAttribute('data-tab') === target);
+                        }
+                        document.getElementById('tab-calc').classList.toggle('active', target === 'calc');
+                        document.getElementById('tab-summary').classList.toggle('active', target === 'summary');
+                        if (target === 'summary') updateUI(false);
+                    });
+                }
+
+                // Фильтры списка ТПА (Все / В работе / Простой)
+                var filterChips = document.querySelectorAll('.filter-chip');
+                for (var f = 0; f < filterChips.length; f++) {
+                    filterChips[f].addEventListener('click', function () {
+                        state.filter = this.getAttribute('data-filter');
+                        for (var c = 0; c < filterChips.length; c++) {
+                            filterChips[c].classList.toggle('active', filterChips[c] === this);
+                        }
+                        var cards = document.querySelectorAll('.tpa-card');
+                        for (var i = 0; i < cards.length; i++) {
+                            var idx = parseInt(cards[i].getAttribute('data-idx'), 10);
+                            var rec = state.records[state.machines[idx]];
+                            var hidden = (state.filter === 'active' && !rec.active) || (state.filter === 'idle' && rec.active);
+                            cards[i].classList.toggle('is-hidden', hidden);
+                        }
+                    });
+                }
+
+                // Делегирование событий внутри списка карточек ТПА
+                var tpaContainer = document.getElementById('tpa-container');
+
+                tpaContainer.addEventListener('click', function (e) {
+                    // Выбор шаблона детали
+                    var presetBtn = e.target.closest('.preset-chip');
+                    if (presetBtn) {
+                        var pIdx = parseInt(presetBtn.getAttribute('data-idx'), 10);
+                        var presetNum = parseInt(presetBtn.getAttribute('data-preset'), 10);
+                        var preset = state.presets[presetNum];
+                        var pName = state.machines[pIdx];
+                        if (preset && pName && state.records[pName]) {
+                            var pRec = state.records[pName];
+                            if (preset.mat && state.materials.indexOf(preset.mat) !== -1) pRec.mat = preset.mat;
+                            if (preset.weight !== undefined) pRec.weight = preset.weight;
+                            if (preset.perBox !== undefined) pRec.perBox = preset.perBox;
+                            saveState();
+                            renderMachines();
+                            updateUI(true);
+                            showToast('Применён шаблон: ' + preset.name);
+                        }
+                        return;
+                    }
+
+                    // Выбор сырья (пилюли)
+                    var matBtn = e.target.closest('.mat-pill');
+                    if (matBtn) {
+                        var mIdx = parseInt(matBtn.getAttribute('data-idx'), 10);
+                        var matVal = matBtn.getAttribute('data-mat');
+                        var mName = state.machines[mIdx];
+                        if (mName && state.records[mName]) {
+                            state.records[mName].mat = matVal;
+                            var pillsWrap = matBtn.parentElement;
+                            if (pillsWrap) {
+                                var siblings = pillsWrap.querySelectorAll('.mat-pill');
+                                for (var s = 0; s < siblings.length; s++) {
+                                    siblings[s].classList.toggle('active', siblings[s] === matBtn);
+                                }
+                            }
+                            var badgeEl = document.getElementById('mat-badge-' + mIdx);
+                            if (badgeEl) badgeEl.textContent = matVal;
+                            saveState();
+                            updateUI(true);
+                        }
+                        return;
+                    }
+
+                    // Сворачивание / разворачивание карточки по клику на шапку
+                    if (e.target.closest('[data-stop="true"]')) return;
+                    var header = e.target.closest('[data-action="toggle-expand"]');
+                    if (header) {
+                        var hIdx = parseInt(header.getAttribute('data-idx'), 10);
+                        var hName = state.machines[hIdx];
+                        if (hName && state.records[hName]) {
+                            state.records[hName].expanded = !state.records[hName].expanded;
+                            var card = header.closest('.tpa-card');
+                            if (card) card.classList.toggle('is-expanded', state.records[hName].expanded);
+                            saveState();
+                        }
+                    }
+                });
+
+                // Переключение статуса «В работе / Простой»
+                tpaContainer.addEventListener('change', function (e) {
+                    if (!e.target.classList.contains('work-toggle')) return;
+                    var idx = parseInt(e.target.getAttribute('data-idx'), 10);
+                    var name = state.machines[idx];
+                    if (!name || !state.records[name]) return;
+
+                    var isActive = e.target.checked;
+                    state.records[name].active = isActive;
+
+                    var card = e.target.closest('.tpa-card');
+                    if (card) {
+                        card.classList.toggle('is-idle', !isActive);
+                        var lbl = card.querySelector('.work-switch-lbl');
+                        if (lbl) lbl.textContent = isActive ? 'В работе' : 'Простой';
+                        var hidden = (state.filter === 'active' && !isActive) || (state.filter === 'idle' && isActive);
+                        card.classList.toggle('is-hidden', hidden);
+                    }
+                    saveState();
+                    updateUI(true);
+                });
+
+                // Ввод числовых показателей в полях карточек
+                tpaContainer.addEventListener('input', function (e) {
+                    if (!e.target.classList.contains('calc-input')) return;
+                    var idx = parseInt(e.target.getAttribute('data-idx'), 10);
+                    var field = e.target.getAttribute('data-field');
+                    var name = state.machines[idx];
+                    if (!name || !state.records[name] || !field) return;
+
+                    var clean = (field === 'weight') ? sanitizeDecimal(e.target.value) : sanitizeInt(e.target.value);
+                    if (e.target.value !== clean) e.target.value = clean;
+
+                    state.records[name][field] = clean;
+                    saveState();
+
+                    var m = calcMachine(name);
+                    var miniEl = document.getElementById('mini-kpi-' + idx);
+                    if (miniEl) miniEl.innerHTML = miniKpiHtml(m);
+                    var batchEl = document.getElementById('batch-live-' + idx);
+                    if (batchEl) batchEl.textContent = batchLiveText(m);
+                    var stripEl = document.getElementById('live-strip-' + idx);
+                    if (stripEl) stripEl.innerHTML = liveStripHtml(m);
+
+                    updateUI(true);
+                });
+
+                // Очистка данных смены
+                document.getElementById('btn-clear-all').addEventListener('click', function () {
+                    openModal('modal-confirm-clear');
+                });
+
+                document.getElementById('btn-confirm-clear-yes').addEventListener('click', function () {
+                    for (var i = 0; i < state.machines.length; i++) {
+                        var rec = state.records[state.machines[i]];
+                        if (rec) {
+                            rec.perBox = '';
+                            rec.boxes = '';
+                            rec.defect = '';
+                            rec.weight = '';
+                            rec.batchPrev = '';
+                        }
+                    }
+                    saveState();
+                    renderMachines();
+                    updateUI(false);
+                    closeModal('modal-confirm-clear');
+                    showToast('Данные смены очищены');
+                });
+
+                // Сохранение смены в историю и отправка отчёта
+                document.getElementById('btn-save-shift').addEventListener('click', function () {
+                    var r = buildReport();
+                    if (r.sum.items.length === 0) return;
+                    state.history.unshift({
+                        date: r.dateStr,
+                        activeCount: r.sum.items.length,
+                        rawKg: r.sum.grandRawKg,
+                        text: r.text
+                    });
+                    if (state.history.length > 50) state.history.length = 50;
+                    saveState();
+                    updateUI(false);
+                    showToast('Смена сохранена в историю');
+                });
+
+                document.getElementById('btn-share-report').addEventListener('click', function () {
+                    var r = buildReport();
+                    openShareWithText('Отчёт по смене', r.text);
+                });
+
+                // Кнопки модального окна отчёта
+                document.getElementById('btn-copy-report').addEventListener('click', function () {
+                    copyTextFallback(document.getElementById('report-preview').value);
+                });
+
+                document.getElementById('btn-native-share').addEventListener('click', function () {
+                    var text = document.getElementById('report-preview').value;
+                    if (navigator.share) {
+                        navigator.share({ title: 'Отчёт по смене ТПА', text: text }).catch(function () {});
+                    }
+                });
+
+                document.getElementById('btn-wa-report').addEventListener('click', function () {
+                    var text = document.getElementById('report-preview').value;
+                    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+                });
+
+                document.getElementById('btn-tg-report').addEventListener('click', function () {
+                    var text = document.getElementById('report-preview').value;
+                    window.open('https://t.me/share/url?url=&text=' + encodeURIComponent(text), '_blank');
+                });
+
+                // Действия в истории смен
+                document.getElementById('history-list').addEventListener('click', function (e) {
+                    var viewBtn = e.target.closest('[data-h-view]');
+                    if (viewBtn) {
+                        var vIdx = parseInt(viewBtn.getAttribute('data-h-view'), 10);
+                        var item = state.history[vIdx];
+                        if (item) {
+                            closeModal('modal-history');
+                            openShareWithText('Отчёт от ' + item.date, item.text);
+                        }
+                        return;
+                    }
+                    var delBtn = e.target.closest('[data-h-del]');
+                    if (delBtn) {
+                        var dIdx = parseInt(delBtn.getAttribute('data-h-del'), 10);
+                        state.history.splice(dIdx, 1);
+                        saveState();
+                        renderHistory();
+                        updateUI(false);
+                        showToast('Запись удалена');
+                    }
+                });
+
+                // Вкладки внутри окна «Настройки»
+                var sTabBtns = document.querySelectorAll('.settings-tab-btn');
+                for (var st = 0; st < sTabBtns.length; st++) {
+                    sTabBtns[st].addEventListener('click', function () {
+                        var pane = this.getAttribute('data-stab');
+                        for (var b = 0; b < sTabBtns.length; b++) {
+                            sTabBtns[b].classList.toggle('active', sTabBtns[b] === this);
+                        }
+                        var panes = document.querySelectorAll('.settings-pane');
+                        for (var p = 0; p < panes.length; p++) {
+                            panes[p].classList.toggle('active', panes[p].id === 'stab-' + pane);
+                        }
+                    });
+                }
+
+                // Выбор сырья для нового шаблона
+                document.getElementById('new-preset-mat-pills').addEventListener('click', function (e) {
+                    var btn = e.target.closest('[data-pmat]');
+                    if (!btn) return;
+                    newPresetMat = btn.getAttribute('data-pmat');
+                    var all = this.querySelectorAll('.mat-pill');
+                    for (var i = 0; i < all.length; i++) {
+                        all[i].classList.toggle('active', all[i] === btn);
+                    }
+                });
+
+                // Добавление и удаление шаблонов
+                document.getElementById('btn-add-preset').addEventListener('click', function () {
+                    var nameEl = document.getElementById('new-preset-name');
+                    var weightEl = document.getElementById('new-preset-weight');
+                    var perBoxEl = document.getElementById('new-preset-perbox');
+                    var name = nameEl.value.trim();
+                    var weight = sanitizeDecimal(weightEl.value);
+                    var perBox = sanitizeInt(perBoxEl.value);
+                    if (!name) {
+                        showToast('Введите название шаблона');
+                        return;
+                    }
+                    state.presets.push({
+                        name: name,
+                        mat: newPresetMat || state.materials[0] || '',
+                        weight: weight,
+                        perBox: perBox
+                    });
+                    nameEl.value = '';
+                    weightEl.value = '';
+                    perBoxEl.value = '';
+                    saveState();
+                    renderSettings();
+                    renderMachines();
+                    showToast('Шаблон добавлен');
+                });
+
+                document.getElementById('settings-preset-list').addEventListener('click', function (e) {
+                    var btn = e.target.closest('[data-del-preset]');
+                    if (!btn) return;
+                    var idx = parseInt(btn.getAttribute('data-del-preset'), 10);
+                    state.presets.splice(idx, 1);
+                    saveState();
+                    renderSettings();
+                    renderMachines();
+                    showToast('Шаблон удалён');
+                });
+
+                // Управление станками (добавить / переименовать / удалить)
+                document.getElementById('btn-add-tpa').addEventListener('click', function () {
+                    var input = document.getElementById('new-tpa-input');
+                    var name = input.value.trim();
+                    if (!name) {
+                        showToast('Введите название станка');
+                        return;
+                    }
+                    if (state.machines.indexOf(name) !== -1) {
+                        showToast('Такой станок уже существует');
+                        return;
+                    }
+                    state.machines.push(name);
+                    state.records[name] = defaultRecord();
+                    input.value = '';
+                    saveState();
+                    renderSettings();
+                    renderMachines();
+                    updateUI(false);
+                    showToast('Станок добавлен');
+                });
+
+                document.getElementById('settings-tpa-list').addEventListener('click', function (e) {
+                    var renBtn = e.target.closest('[data-ren-tpa]');
+                    if (renBtn) {
+                        renamingIdx = parseInt(renBtn.getAttribute('data-ren-tpa'), 10);
+                        document.getElementById('rename-tpa-input').value = state.machines[renamingIdx] || '';
+                        openModal('modal-rename-tpa');
+                        return;
+                    }
+                    var delBtn = e.target.closest('[data-del-tpa]');
+                    if (delBtn) {
+                        if (state.machines.length <= 1) {
+                            showToast('Должен остаться хотя бы 1 станок');
+                            return;
+                        }
+                        var idx = parseInt(delBtn.getAttribute('data-del-tpa'), 10);
+                        var removed = state.machines.splice(idx, 1)[0];
+                        delete state.records[removed];
+                        saveState();
+                        renderSettings();
+                        renderMachines();
+                        updateUI(false);
+                        showToast('Станок удалён');
+                    }
+                });
+
+                document.getElementById('btn-rename-tpa-save').addEventListener('click', function () {
+                    var newName = document.getElementById('rename-tpa-input').value.trim();
+                    if (!newName || renamingIdx < 0 || renamingIdx >= state.machines.length) {
+                        showToast('Введите корректное название');
+                        return;
+                    }
+                    var oldName = state.machines[renamingIdx];
+                    if (newName !== oldName && state.machines.indexOf(newName) !== -1) {
+                        showToast('Станок с таким названием уже есть');
+                        return;
+                    }
+                    state.machines[renamingIdx] = newName;
+                    if (newName !== oldName) {
+                        state.records[newName] = state.records[oldName] || defaultRecord();
+                        delete state.records[oldName];
+                    }
+                    renamingIdx = -1;
+                    saveState();
+                    renderSettings();
+                    renderMachines();
+                    updateUI(false);
+                    closeModal('modal-rename-tpa');
+                    showToast('Станок переименован');
+                });
+
+                // Управление сырьём
+                document.getElementById('btn-add-mat').addEventListener('click', function () {
+                    var input = document.getElementById('new-mat-input');
+                    var name = input.value.trim();
+                    if (!name) {
+                        showToast('Введите название сырья');
+                        return;
+                    }
+                    if (state.materials.indexOf(name) !== -1) {
+                        showToast('Такое сырьё уже есть');
+                        return;
+                    }
+                    state.materials.push(name);
+                    input.value = '';
+                    saveState();
+                    renderSettings();
+                    renderMachines();
+                    showToast('Сырьё добавлено');
+                });
+
+                document.getElementById('settings-mat-list').addEventListener('click', function (e) {
+                    var btn = e.target.closest('[data-del-mat]');
+                    if (!btn) return;
+                    if (state.materials.length <= 1) {
+                        showToast('Должен остаться хотя бы 1 вид сырья');
+                        return;
+                    }
+                    var idx = parseInt(btn.getAttribute('data-del-mat'), 10);
+                    state.materials.splice(idx, 1);
+                    ensureRecords();
+                    saveState();
+                    renderSettings();
+                    renderMachines();
+                    updateUI(false);
+                    showToast('Сырьё удалено');
+                });
+
+                // Закрытие модалок по кнопке «×» и клику на фон
+                document.addEventListener('click', function (e) {
+                    var closeBtn = e.target.closest('[data-close]');
+                    if (closeBtn) {
+                        closeModal(closeBtn.getAttribute('data-close'));
+                        return;
+                    }
+                    if (e.target.classList.contains('modal-overlay')) {
+                        e.target.classList.remove('open');
+                    }
+                });
+
+                // Кнопка версии в шапке и управление обновлениями
+                document.getElementById('btn-version-pill').addEventListener('click', function () {
+                    showToast('Проверка обновлений...');
+                    checkForUpdates(true);
+                });
+
+                document.getElementById('toggle-auto-update').addEventListener('change', function () {
+                    state.updateSettings.autoCheck = this.checked;
+                    saveState();
+                    showToast(this.checked ? 'Автопроверка включена' : 'Автопроверка отключена');
+                });
+
+                document.getElementById('btn-save-repo').addEventListener('click', function () {
+                    var val = document.getElementById('upd-repo-input').value.trim();
+                    if (!val || val.indexOf('/') === -1) {
+                        showToast('Формат: owner/repo');
+                        return;
+                    }
+                    state.updateSettings.repo = val;
+                    saveState();
+                    showToast('Репозиторий сохранён');
+                });
+
+                document.getElementById('btn-check-update-now').addEventListener('click', function () {
+                    checkForUpdates(true);
+                });
+
+                document.getElementById('btn-demo-update').addEventListener('click', showDemoUpdateModal);
+
+                document.getElementById('btn-update-download').addEventListener('click', function () {
+                    if (!latestReleaseCache || !latestReleaseCache.downloadUrl) return;
+                    showToast('Открытие загрузки обновления...');
+                    if (window.TpaAndroid && typeof window.TpaAndroid.downloadApk === 'function') {
+                        window.TpaAndroid.downloadApk(latestReleaseCache.downloadUrl);
+                    } else {
+                        window.open(latestReleaseCache.downloadUrl, '_blank');
+                    }
+                    closeModal('modal-update');
+                });
+
+                document.getElementById('btn-update-later').addEventListener('click', function () {
+                    closeModal('modal-update');
+                });
+
+                document.getElementById('btn-update-skip').addEventListener('click', function () {
+                    if (latestReleaseCache && latestReleaseCache.version && !latestReleaseCache.isDemo) {
+                        safeSetItem(SKIPPED_VER_KEY, stripV(latestReleaseCache.version));
+                        var dotEl = document.getElementById('version-dot');
+                        if (dotEl) dotEl.classList.remove('visible');
+                        showToast('Версия v' + stripV(latestReleaseCache.version) + ' пропущена');
+                    } else {
+                        showToast('Демо-версия пропущена');
+                    }
+                    closeModal('modal-update');
+                });
+            }
+
+            /* ======================================================================
+               10. ИНИЦИАЛИЗАЦИЯ И SPLASH SCREEN
+               ====================================================================== */
+            function init() {
+                loadState();
+                renderMachines();
+                updateUI(false);
+                bindEvents();
+
+                var splash = document.getElementById('splash-screen');
+                if (splash) {
+                    var hideSplash = function () { splash.classList.add('hide'); };
+                    splash.addEventListener('click', hideSplash);
+                    setTimeout(hideSplash, 1050);
+                }
+
+                // Тихая автопроверка обновлений через 1.6 сек после запуска
+                if (state.updateSettings.autoCheck) {
+                    setTimeout(function () {
+                        checkForUpdates(false);
+                    }, 1600);
+                }
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>
