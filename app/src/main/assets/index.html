@@ -1733,6 +1733,12 @@
             opacity: 1;
             transform: translateX(-50%) translateY(0);
         }
+        .part-picker { display: grid; gap: 8px; min-width: 0; }
+        .part-picker .part-list { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
+        .part-picker .mat-pill { min-height:40px; max-width:100%; overflow-wrap:anywhere; white-space:normal; text-align:left; }
+        .part-picker [hidden] { display:none !important; }
+        .part-picker .part-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+        .part-picker .part-input { width:100%; min-width:0; box-sizing:border-box; }
         .calc-input[aria-invalid="true"] { border-color: var(--defect); outline: 1px solid var(--defect); }
         .summary-actions button:disabled, #btn-save-shift:disabled, #btn-share-report:disabled { opacity: .48; cursor: not-allowed; }
     </style>
@@ -2202,6 +2208,50 @@
             var newPresetMat = DEFAULT_MATERIALS[0];
             var renamingIdx = -1;
 
+            var PART_FIELDS = ['perBox', 'boxes', 'defect', 'weight', 'batchPrev'];
+            var MAX_SHIFT_PARTS = 30;
+
+            function partsFor(rec) {
+                return Array.isArray(rec.parts) && rec.parts.length ? rec.parts : [rec];
+            }
+
+            function selectedPartIndex(rec) {
+                var idx = rec.selectedPart;
+                return Number.isInteger(idx) && idx >= 0 && idx < partsFor(rec).length ? idx : 0;
+            }
+
+            function currentPart(rec) { return partsFor(rec)[selectedPartIndex(rec)]; }
+
+            function partTitle(part, idx) {
+                return String(part.partName || '').trim() || 'Деталь ' + (idx + 1);
+            }
+
+            function clonePart(part) {
+                var copy = { partName: part.partName || '', mat: part.mat || state.materials[0] || '' };
+                PART_FIELDS.forEach(function (key) { copy[key] = part[key] == null ? '' : part[key]; });
+                return copy;
+            }
+
+            function appendPart(rec) {
+                if (partsFor(rec).length >= MAX_SHIFT_PARTS) return false;
+                var mat = currentPart(rec).mat;
+                if (!rec.parts || !rec.parts.length) {
+                    rec.parts = [clonePart(rec)];
+                    delete rec.partName;
+                    delete rec.mat;
+                    PART_FIELDS.forEach(function (key) { delete rec[key]; });
+                }
+                rec.parts.push(clonePart({ mat: mat }));
+                rec.selectedPart = rec.parts.length - 1;
+                return true;
+            }
+
+            function isBlankPart(part) {
+                return !String(part.partName || '').trim() && PART_FIELDS.every(function (key) {
+                    return String(part[key] == null ? '' : part[key]).trim() === '';
+                });
+            }
+
             function defaultRecord() {
                 return {
                     active: true,
@@ -2218,11 +2268,15 @@
             function ensureRecords() {
                 for (var i = 0; i < state.machines.length; i++) {
                     var name = state.machines[i];
-                    if (!state.records[name]) {
-                        state.records[name] = defaultRecord();
-                    } else if (state.materials.indexOf(state.records[name].mat) === -1) {
-                        state.records[name].mat = state.materials[0] || '';
+                    var rec = state.records[name];
+                    if (!rec || typeof rec !== 'object') rec = state.records[name] = defaultRecord();
+                    if (Array.isArray(rec.parts) && rec.parts.length) {
+                        rec.parts = rec.parts.map(function (part) { return clonePart(part || {}); });
+                        rec.selectedPart = selectedPartIndex(rec);
                     }
+                    partsFor(rec).forEach(function (part) {
+                        if (state.materials.indexOf(part.mat) === -1) part.mat = state.materials[0] || '';
+                    });
                 }
             }
 
@@ -2258,6 +2312,19 @@
                                     weight: oldPart.weight || '',
                                     batchPrev: oldPart.batchTotal || ''
                                 };
+                                if (oldParts.length > 1) {
+                                    state.records[machine].parts = oldParts.map(function (part) {
+                                        var mat = part.material || material;
+                                        if (state.materials.indexOf(mat) === -1) state.materials.push(mat);
+                                        return clonePart({
+                                            partName: part.name || '', mat: mat, perBox: part.perBox,
+                                            boxes: part.boxes, defect: part.defect, weight: part.weight,
+                                            batchPrev: part.batchTotal
+                                        });
+                                    });
+                                } else if (oldPart.name) {
+                                    state.records[machine].partName = oldPart.name;
+                                }
                                 for (var p = 1; p < oldParts.length; p++) {
                                     var extra = oldParts[p];
                                     archivedPresets.push({
@@ -2422,8 +2489,11 @@
                 return a == null || b == null ? null : a + b;
             }
 
-            function calcMachine(name) {
-                var rec = state.records[name] || defaultRecord();
+            function calcMachine(name, partIndex) {
+                var machine = state.records[name] || defaultRecord();
+                var parts = partsFor(machine);
+                var idx = typeof partIndex === 'number' ? partIndex : selectedPartIndex(machine);
+                var rec = parts[idx];
                 var perBox = readQuantity(rec.perBox, false);
                 var boxes = readQuantity(rec.boxes, false);
                 var defectParts = readQuantity(rec.defect, false);
@@ -2462,8 +2532,9 @@
 
                 return {
                     name: name,
-                    active: !!rec.active,
-                    expanded: !!rec.expanded,
+                    title: name + (parts.length > 1 || String(rec.partName || '').trim() ? ' · ' + partTitle(rec, idx) : ''),
+                    active: !!machine.active,
+                    expanded: !!machine.expanded,
                     mat: rec.mat || state.materials[0] || '',
                     goodParts: goodParts,
                     defectParts: defectParts,
@@ -2490,15 +2561,24 @@
                 var grandRawKg = 0;
                 var activeCount = 0;
                 var idleCount = 0;
+                var machinesWithData = 0;
 
                 for (var i = 0; i < state.machines.length; i++) {
-                    var m = calcMachine(state.machines[i]);
-                    if (m.active) activeCount++;
-                    else idleCount++;
-
-                    if (m.active && m.hasData) {
+                    var name = state.machines[i];
+                    var rec = state.records[name] || defaultRecord();
+                    if (!rec.active) {
+                        idleCount++;
+                        continue;
+                    }
+                    activeCount++;
+                    var hasMachineData = false;
+                    var parts = partsFor(rec);
+                    for (var partIdx = 0; partIdx < parts.length; partIdx++) {
+                        var m = calcMachine(name, partIdx);
+                        if (!m.hasData) continue;
+                        hasMachineData = true;
                         items.push(m);
-                        if (m.issues.length) incomplete.push(m.name);
+                        if (m.issues.length) incomplete.push(m.title);
                         grandGoodParts = addKnown(grandGoodParts, m.goodParts);
                         grandDefectParts = addKnown(grandDefectParts, m.defectParts);
                         grandGoodKg = addKnown(grandGoodKg, m.goodWeightKg);
@@ -2517,11 +2597,13 @@
                         materialTotals[m.mat].goodKg = addKnown(materialTotals[m.mat].goodKg, m.goodWeightKg);
                         materialTotals[m.mat].defectKg = addKnown(materialTotals[m.mat].defectKg, m.defectWeightKg);
                     }
+                    if (hasMachineData) machinesWithData++;
                 }
 
                 return {
                     items: items,
                     materialTotals: materialTotals,
+                    machinesWithData: machinesWithData,
                     incomplete: incomplete,
                     grandGoodParts: grandGoodParts,
                     grandDefectParts: grandDefectParts,
@@ -2545,14 +2627,54 @@
                 return arr.join('<span>·</span>');
             }
 
+            function machineMiniHtml(name, selected) {
+                var parts = partsFor(state.records[name]);
+                if (parts.length === 1) return miniKpiHtml(selected);
+                var good = 0, defect = 0, needsReview = false;
+                for (var i = 0; i < parts.length; i++) {
+                    var part = i === selectedPartIndex(state.records[name]) ? selected : calcMachine(name, i);
+                    good = addKnown(good, part.goodParts);
+                    defect = addKnown(defect, part.defectParts);
+                    needsReview = needsReview || part.issues.length > 0;
+                }
+                var totals = '<span class="kpi-muted">По станку:</span> <span class="kpi-good">' + fmtInt(good)
+                    + ' годн.</span> · <span class="kpi-defect">' + fmtInt(defect) + ' брак</span>';
+                return totals + (needsReview ? '<span class="kpi-defect"> · Проверьте детали</span>' : '');
+            }
+
+            function partsPickerHtml(rec, machineIdx) {
+                var parts = partsFor(rec);
+                var selected = selectedPartIndex(rec);
+                var html = '<div class="part-picker"><div class="field-label">Детали за смену</div>';
+                if (parts.length > 1) {
+                    html += '<div class="part-list" role="group" aria-label="Выбрать деталь">';
+                    for (var i = 0; i < parts.length; i++) {
+                        html += '<button type="button" class="mat-pill part-switch' + (i === selected ? ' active' : '')
+                            + '" aria-pressed="' + (i === selected) + '" data-idx="' + machineIdx + '" data-part="' + i
+                            + '">' + esc(partTitle(parts[i], i)) + '</button>';
+                    }
+                    html += '</div>';
+                }
+                html += '<label class="field-label" for="part-name-' + machineIdx + '">Название детали</label>'
+                    + '<input id="part-name-' + machineIdx + '" class="calc-input part-input" type="text" maxlength="60" autocomplete="off"'
+                    + ' data-idx="' + machineIdx + '" data-field="partName" placeholder="Название детали (необязательно)" value="' + esc(parts[selected].partName || '') + '">'
+                    + '<div class="part-actions"><button type="button" class="preset-chip part-add" data-idx="' + machineIdx
+                    + '">＋ Добавить деталь</button>';
+                if (parts.length > 1) {
+                    html += '<button type="button" class="preset-chip part-remove" data-idx="' + machineIdx
+                        + '"' + (isBlankPart(parts[selected]) ? '' : ' hidden') + '>Убрать пустую</button>';
+                }
+                return html + '</div></div>';
+            }
+
             function liveStripHtml(m) {
                 return '<div class="strip-cell"><span class="strip-lbl">Готовые за смену</span><span class="strip-val good">' + fmtInt(m.goodParts) + ' шт · ' + fmtKg(m.goodWeightKg) + ' кг</span></div>' +
                     '<div class="strip-cell"><span class="strip-lbl">Брак за смену</span><span class="strip-val defect">' + fmtInt(m.defectParts) + ' шт · ' + fmtKg(m.defectWeightKg) + ' кг</span></div>' +
-                    '<div class="strip-cell" style="grid-column:1 / -1;"><span class="strip-lbl">Расход сырья смены (готовые + брак)</span><span class="strip-val gold">' + fmtKg(m.rawTotalKg) + ' кг</span></div>';
+                    '<div class="strip-cell" style="grid-column:1 / -1;"><span class="strip-lbl">' + (m.name === m.title ? 'Расход сырья смены (готовые + брак)' : 'Расход сырья по детали (готовые + брак)') + '</span><span class="strip-val gold">' + fmtKg(m.rawTotalKg) + ' кг</span></div>';
             }
 
             function batchLiveText(m) {
-                return 'Партия станка: ' + fmtInt(m.machineBatchParts) + ' шт / ' + fmtKg(m.machineBatchWeightKg) + ' кг';
+                return (m.name === m.title ? 'Партия станка: ' : 'Партия детали: ') + fmtInt(m.machineBatchParts) + ' шт / ' + fmtKg(m.machineBatchWeightKg) + ' кг';
             }
 
             function updateFilterEmptyHint() {
@@ -2575,7 +2697,7 @@
             function updateCardDisplays(idx, name) {
                 var m = calcMachine(name);
                 var miniEl = document.getElementById('mini-kpi-' + idx);
-                if (miniEl) miniEl.innerHTML = miniKpiHtml(m);
+                if (miniEl) miniEl.innerHTML = machineMiniHtml(name, m);
                 var batchEl = document.getElementById('batch-live-' + idx);
                 if (batchEl) batchEl.textContent = batchLiveText(m);
                 var stripEl = document.getElementById('live-strip-' + idx);
@@ -2583,7 +2705,15 @@
                 var badgeEl = document.getElementById('mat-badge-' + idx);
                 if (badgeEl) badgeEl.textContent = m.mat;
                 var card = document.querySelector('.tpa-card[data-idx="' + idx + '"]');
-                if (card) markInvalidFields(card, m);
+                if (card) {
+                    markInvalidFields(card, m);
+                    var rec = state.records[name];
+                    var index = selectedPartIndex(rec);
+                    var tab = card.querySelector('.part-switch[data-part="' + index + '"]');
+                    if (tab) tab.textContent = partTitle(currentPart(rec), index);
+                    var remove = card.querySelector('.part-remove');
+                    if (remove) remove.hidden = !isBlankPart(currentPart(rec));
+                }
             }
 
             function markInvalidFields(card, m) {
@@ -2594,98 +2724,103 @@
                 }
             }
 
+            function machineCardHtml(i) {
+                var html = '';
+                var name = state.machines[i];
+                var machine = state.records[name];
+                var rec = currentPart(machine);
+                var m = calcMachine(name);
+
+                var hidden = (state.filter === 'active' && !m.active) || (state.filter === 'idle' && m.active);
+                var cls = 'tpa-card' + (m.expanded ? ' is-expanded' : '') + (!m.active ? ' is-idle' : '') + (hidden ? ' is-hidden' : '');
+
+                var presetHtml = '';
+                if (state.presets.length > 0) {
+                    presetHtml = '<div class="preset-bar"><span class="preset-bar-lbl">Шаблоны:</span>';
+                    for (var p = 0; p < state.presets.length; p++) {
+                        presetHtml += '<button type="button" class="preset-chip ripple-btn" data-idx="' + i + '" data-preset="' + p + '">' + esc(state.presets[p].name) + '</button>';
+                    }
+                    presetHtml += '</div>';
+                }
+
+                var matPillsHtml = '';
+                for (var j = 0; j < state.materials.length; j++) {
+                    var mat = state.materials[j];
+                    var isAct = (rec.mat === mat) ? ' active' : '';
+                    matPillsHtml += '<button type="button" class="mat-pill' + isAct + '" data-idx="' + i + '" data-mat="' + esc(mat) + '">' + esc(mat) + '</button>';
+                }
+
+                html += '<article class="' + cls + '" data-idx="' + i + '">' +
+                    '<div class="tpa-card-inner">' +
+                        '<div class="tpa-header" data-action="toggle-expand" data-idx="' + i + '">' +
+                            '<div class="tpa-header-left">' +
+                                '<div class="tpa-title-row">' +
+                                    '<span class="status-dot"></span>' +
+                                    '<span class="tpa-name">' + esc(name) + '</span>' +
+                                    '<span class="mat-badge" id="mat-badge-' + i + '">' + esc(rec.mat) + '</span>' +
+                                '</div>' +
+                                '<div class="tpa-mini-kpi num" id="mini-kpi-' + i + '">' + machineMiniHtml(name, m) + '</div>' +
+                            '</div>' +
+                            '<div class="tpa-header-right">' +
+                                '<div class="work-switch-box" data-stop="true">' +
+                                    '<span class="work-switch-lbl">' + (m.active ? 'В работе' : 'Простой') + '</span>' +
+                                    '<label class="switch">' +
+                                        '<input type="checkbox" class="work-toggle" data-idx="' + i + '"' + (m.active ? ' checked' : '') + '>' +
+                                        '<span class="switch-track"></span>' +
+                                    '</label>' +
+                                '</div>' +
+                                '<div class="chevron">' +
+                                    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="tpa-body">' +
+                            partsPickerHtml(machine, i) +
+                            presetHtml +
+                            '<div>' +
+                                '<div class="field-label" style="margin-bottom:6px;">Сырьё (пластик)</div>' +
+                                '<div class="mat-pills" id="mat-pills-' + i + '">' + matPillsHtml + '</div>' +
+                            '</div>' +
+                            '<div class="form-grid">' +
+                                '<div class="form-field">' +
+                                    '<label class="field-label good">Готовые: шт. в кор.</label>' +
+                                    '<input type="text" class="calc-input" data-idx="' + i + '" data-field="perBox" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.perBox) + '">' +
+                                '</div>' +
+                                '<div class="form-field">' +
+                                    '<label class="field-label good">Готовые: кол-во кор.</label>' +
+                                    '<input type="text" class="calc-input" data-idx="' + i + '" data-field="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.boxes) + '">' +
+                                '</div>' +
+                                '<div class="form-field">' +
+                                    '<label class="field-label defect">Брак (шт)</label>' +
+                                    '<input type="text" class="calc-input input-defect" data-idx="' + i + '" data-field="defect" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.defect) + '">' +
+                                '</div>' +
+                                '<div class="form-field">' +
+                                    '<label class="field-label">Вес 1 дет. (г)</label>' +
+                                    '<input type="text" class="calc-input" data-idx="' + i + '" data-field="weight" inputmode="decimal" autocomplete="off" placeholder="0.000" value="' + esc(rec.weight) + '">' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="batch-box">' +
+                                '<div class="batch-box-head">' +
+                                    '<span class="batch-box-title">' + (partsFor(machine).length > 1 ? 'Индивидуальная партия детали' : 'Индивидуальная партия станка') + '</span>' +
+                                    '<span class="batch-box-live num" id="batch-live-' + i + '">' + batchLiveText(m) + '</span>' +
+                                '</div>' +
+                                '<div class="form-field">' +
+                                    '<label class="field-label batch">Партия ранее (шт)</label>' +
+                                    '<input type="text" class="calc-input input-batch" data-idx="' + i + '" data-field="batchPrev" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.batchPrev) + '">' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="card-live-strip num" id="live-strip-' + i + '">' + liveStripHtml(m) + '</div>' +
+                        '</div>' +
+                    '</div>' +
+                    '</article>';
+                return html;
+            }
+
             function renderMachines() {
                 var container = document.getElementById('tpa-container');
                 if (!container) return;
-
                 var html = '';
-                for (var i = 0; i < state.machines.length; i++) {
-                    var name = state.machines[i];
-                    var rec = state.records[name];
-                    var m = calcMachine(name);
-
-                    var hidden = (state.filter === 'active' && !m.active) || (state.filter === 'idle' && m.active);
-                    var cls = 'tpa-card' + (m.expanded ? ' is-expanded' : '') + (!m.active ? ' is-idle' : '') + (hidden ? ' is-hidden' : '');
-
-                    var presetHtml = '';
-                    if (state.presets.length > 0) {
-                        presetHtml = '<div class="preset-bar"><span class="preset-bar-lbl">Шаблоны:</span>';
-                        for (var p = 0; p < state.presets.length; p++) {
-                            presetHtml += '<button type="button" class="preset-chip ripple-btn" data-idx="' + i + '" data-preset="' + p + '">' + esc(state.presets[p].name) + '</button>';
-                        }
-                        presetHtml += '</div>';
-                    }
-
-                    var matPillsHtml = '';
-                    for (var j = 0; j < state.materials.length; j++) {
-                        var mat = state.materials[j];
-                        var isAct = (rec.mat === mat) ? ' active' : '';
-                        matPillsHtml += '<button type="button" class="mat-pill' + isAct + '" data-idx="' + i + '" data-mat="' + esc(mat) + '">' + esc(mat) + '</button>';
-                    }
-
-                    html += '<article class="' + cls + '" data-idx="' + i + '">' +
-                        '<div class="tpa-card-inner">' +
-                            '<div class="tpa-header" data-action="toggle-expand" data-idx="' + i + '">' +
-                                '<div class="tpa-header-left">' +
-                                    '<div class="tpa-title-row">' +
-                                        '<span class="status-dot"></span>' +
-                                        '<span class="tpa-name">' + esc(name) + '</span>' +
-                                        '<span class="mat-badge" id="mat-badge-' + i + '">' + esc(rec.mat) + '</span>' +
-                                    '</div>' +
-                                    '<div class="tpa-mini-kpi num" id="mini-kpi-' + i + '">' + miniKpiHtml(m) + '</div>' +
-                                '</div>' +
-                                '<div class="tpa-header-right">' +
-                                    '<div class="work-switch-box" data-stop="true">' +
-                                        '<span class="work-switch-lbl">' + (m.active ? 'В работе' : 'Простой') + '</span>' +
-                                        '<label class="switch">' +
-                                            '<input type="checkbox" class="work-toggle" data-idx="' + i + '"' + (m.active ? ' checked' : '') + '>' +
-                                            '<span class="switch-track"></span>' +
-                                        '</label>' +
-                                    '</div>' +
-                                    '<div class="chevron">' +
-                                        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>' +
-                                    '</div>' +
-                                '</div>' +
-                            '</div>' +
-                            '<div class="tpa-body">' +
-                                presetHtml +
-                                '<div>' +
-                                    '<div class="field-label" style="margin-bottom:6px;">Сырьё (пластик)</div>' +
-                                    '<div class="mat-pills" id="mat-pills-' + i + '">' + matPillsHtml + '</div>' +
-                                '</div>' +
-                                '<div class="form-grid">' +
-                                    '<div class="form-field">' +
-                                        '<label class="field-label good">Готовые: шт. в кор.</label>' +
-                                        '<input type="text" class="calc-input" data-idx="' + i + '" data-field="perBox" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.perBox) + '">' +
-                                    '</div>' +
-                                    '<div class="form-field">' +
-                                        '<label class="field-label good">Готовые: кол-во кор.</label>' +
-                                        '<input type="text" class="calc-input" data-idx="' + i + '" data-field="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.boxes) + '">' +
-                                    '</div>' +
-                                    '<div class="form-field">' +
-                                        '<label class="field-label defect">Брак (шт)</label>' +
-                                        '<input type="text" class="calc-input input-defect" data-idx="' + i + '" data-field="defect" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.defect) + '">' +
-                                    '</div>' +
-                                    '<div class="form-field">' +
-                                        '<label class="field-label">Вес 1 дет. (г)</label>' +
-                                        '<input type="text" class="calc-input" data-idx="' + i + '" data-field="weight" inputmode="decimal" autocomplete="off" placeholder="0.000" value="' + esc(rec.weight) + '">' +
-                                    '</div>' +
-                                '</div>' +
-                                '<div class="batch-box">' +
-                                    '<div class="batch-box-head">' +
-                                        '<span class="batch-box-title">Индивидуальная партия станка</span>' +
-                                        '<span class="batch-box-live num" id="batch-live-' + i + '">' + batchLiveText(m) + '</span>' +
-                                    '</div>' +
-                                    '<div class="form-field">' +
-                                        '<label class="field-label batch">Партия ранее (шт)</label>' +
-                                        '<input type="text" class="calc-input input-batch" data-idx="' + i + '" data-field="batchPrev" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(rec.batchPrev) + '">' +
-                                    '</div>' +
-                                '</div>' +
-                                '<div class="card-live-strip num" id="live-strip-' + i + '">' + liveStripHtml(m) + '</div>' +
-                            '</div>' +
-                        '</div>' +
-                    '</article>';
-                }
+                for (var i = 0; i < state.machines.length; i++) html += machineCardHtml(i);
                 container.innerHTML = html;
                 for (var idx = 0; idx < container.children.length; idx++) {
                     markInvalidFields(container.children[idx], calcMachine(state.machines[idx]));
@@ -2713,7 +2848,7 @@
                 document.getElementById('filter-idle').textContent = 'Простой (' + sum.idleCount + ')';
 
                 var badge = document.getElementById('summary-badge');
-                badge.textContent = sum.items.length;
+                badge.textContent = sum.machinesWithData;
                 badge.classList.toggle('visible', sum.items.length > 0);
 
                 var hDot = document.getElementById('history-dot');
@@ -2800,11 +2935,11 @@
                     var it = sum.items[i];
                     var batchLine = '';
                     if (it.batchPrev > 0) {
-                        batchLine = '<div class="stat-row"><span class="stat-lbl">Партия станка:</span><span class="stat-val batch">ранее ' + fmtInt(it.batchPrev) + ' + смена ' + fmtInt(it.goodParts) + ' = ' + fmtInt(it.machineBatchParts) + ' шт (' + fmtKg(it.machineBatchWeightKg) + ' кг)</span></div>';
+                        batchLine = '<div class="stat-row"><span class="stat-lbl">' + (it.name === it.title ? 'Партия станка:' : 'Партия детали:') + '</span><span class="stat-val batch">ранее ' + fmtInt(it.batchPrev) + ' + смена ' + fmtInt(it.goodParts) + ' = ' + fmtInt(it.machineBatchParts) + ' шт (' + fmtKg(it.machineBatchWeightKg) + ' кг)</span></div>';
                     }
                     html += '<div class="summary-card"><div class="summary-card-inner">' +
                         '<div class="summary-head">' +
-                            '<div class="summary-title">' + esc(it.name) + ' <span class="mat-badge">' + esc(it.mat) + '</span></div>' +
+                            '<div class="summary-title">' + esc(it.title) + ' <span class="mat-badge">' + esc(it.mat) + '</span></div>' +
                             '<div class="summary-total">' + fmtKg(it.rawTotalKg) + ' кг</div>' +
                         '</div>' +
                         '<div class="stat-rows">' +
@@ -2835,14 +2970,14 @@
 
                 for (var i = 0; i < sum.items.length; i++) {
                     var it = sum.items[i];
-                    lines.push(it.name + ' (' + it.mat + ')');
+                    lines.push(it.title + ' (' + it.mat + ')');
                     lines.push('  Готовые за смену: ' + fmtInt(it.goodParts) + ' шт (' + fmtKg(it.goodWeightKg) + ' кг)');
                     if (it.defectParts > 0) {
                         lines.push('  Брак за смену: ' + fmtInt(it.defectParts) + ' шт (' + fmtKg(it.defectWeightKg) + ' кг)');
                     }
                     lines.push('  Расход сырья смены: ' + fmtKg(it.rawTotalKg) + ' кг');
                     if (it.batchPrev > 0) {
-                        lines.push('  Партия станка: ранее ' + fmtInt(it.batchPrev) + ' + смена ' + fmtInt(it.goodParts) + ' = ' + fmtInt(it.machineBatchParts) + ' шт (' + fmtKg(it.machineBatchWeightKg) + ' кг)');
+                        lines.push((it.name === it.title ? '  Партия станка: ранее ' : '  Партия детали: ранее ') + fmtInt(it.batchPrev) + ' + смена ' + fmtInt(it.goodParts) + ' = ' + fmtInt(it.machineBatchParts) + ' шт (' + fmtKg(it.machineBatchWeightKg) + ' кг)');
                     }
                     lines.push('');
                 }
@@ -2915,17 +3050,19 @@
             function openConfirmClearModal() {
                 var filledMachines = 0;
                 var filledFields = 0;
-                var fieldKeys = ['perBox', 'boxes', 'defect', 'weight', 'batchPrev'];
+                var fieldKeys = PART_FIELDS;
                 for (var i = 0; i < state.machines.length; i++) {
                     var rec = state.records[state.machines[i]];
                     if (!rec) continue;
                     var hasVal = false;
-                    for (var f = 0; f < fieldKeys.length; f++) {
-                        if (String(rec[fieldKeys[f]] || '').trim() !== '') {
-                            filledFields++;
-                            hasVal = true;
-                        }
-                    }
+                    partsFor(rec).forEach(function (part) {
+                        fieldKeys.forEach(function (key) {
+                            if (String(part[key] == null ? '' : part[key]).trim() !== '') {
+                                filledFields++;
+                                hasVal = true;
+                            }
+                        });
+                    });
                     if (hasVal) filledMachines++;
                 }
                 var statsEl = document.getElementById('confirm-clear-stats');
@@ -3294,11 +3431,9 @@
                         for (var i = 0; i < state.machines.length; i++) {
                             var rec = state.records[state.machines[i]];
                             if (!rec) continue;
-                            rec.perBox = '';
-                            rec.boxes = '';
-                            rec.defect = '';
-                            rec.weight = '';
-                            rec.batchPrev = '';
+                            partsFor(rec).forEach(function (part) {
+                                PART_FIELDS.forEach(function (key) { part[key] = ''; });
+                            });
                         }
                         saveStateImmediate();
                         renderMachines();
@@ -3399,6 +3534,40 @@
                     tpaContainer.addEventListener('click', function (e) {
                         if (e.target.closest('[data-stop="true"]')) return;
 
+                        var partButton = e.target.closest('.part-add, .part-switch, .part-remove');
+                        if (partButton) {
+                            var machineIndex = Number(partButton.getAttribute('data-idx'));
+                            var machineName = state.machines[machineIndex];
+                            var machine = state.records[machineName];
+                            if (!machine) return;
+                            if (partButton.classList.contains('part-add')) {
+                                if (!appendPart(machine)) {
+                                    showToast('Не больше ' + MAX_SHIFT_PARTS + ' деталей на станок');
+                                    return;
+                                }
+                            } else if (partButton.classList.contains('part-remove')) {
+                                if (partsFor(machine).length <= 1 || !isBlankPart(currentPart(machine))) return;
+                                machine.parts.splice(selectedPartIndex(machine), 1);
+                                machine.selectedPart = 0;
+                            } else {
+                                var next = Number(partButton.getAttribute('data-part'));
+                                if (!Number.isInteger(next) || next < 0 || next >= partsFor(machine).length) return;
+                                machine.selectedPart = next;
+                            }
+                            saveStateImmediate();
+                            // Rebuild this card only, keeping layout and focus on the active control.
+                            var card = partButton.closest('.tpa-card');
+                            var shadow = document.createElement('div');
+                            shadow.innerHTML = machineCardHtml(machineIndex);
+                            var fresh = shadow.firstElementChild;
+                            if (card && fresh) card.replaceWith(fresh);
+                            markInvalidFields(fresh, calcMachine(machineName));
+                            var tab = fresh.querySelector('.part-switch[aria-pressed="true"]');
+                            if (tab) tab.focus({ preventScroll: true });
+                            updateUI(false, false);
+                            return;
+                        }
+
                         // Клик по шаблону детали (обновляет поля на месте без скачка скролла)
                         var presetBtn = e.target.closest('.preset-chip');
                         if (presetBtn) {
@@ -3407,7 +3576,7 @@
                             var tpaName = state.machines[pCardIdx];
                             var pr = state.presets[pIdx];
                             if (tpaName && pr && state.records[tpaName]) {
-                                var recP = state.records[tpaName];
+                                var recP = currentPart(state.records[tpaName]);
                                 if (pr.mat && state.materials.indexOf(pr.mat) !== -1) recP.mat = pr.mat;
                                 if (pr.weight !== undefined) recP.weight = String(pr.weight);
                                 if (pr.perBox !== undefined) recP.perBox = String(pr.perBox);
@@ -3418,7 +3587,7 @@
                                     var pbInput = cardEl.querySelector('input[data-field="perBox"]');
                                     if (wInput) wInput.value = recP.weight;
                                     if (pbInput) pbInput.value = recP.perBox;
-                                    var pills = cardEl.querySelectorAll('.mat-pill');
+                                    var pills = cardEl.querySelectorAll('.mat-pill[data-mat]');
                                     for (var m = 0; m < pills.length; m++) {
                                         pills[m].classList.toggle('active', pills[m].getAttribute('data-mat') === recP.mat);
                                     }
@@ -3438,7 +3607,7 @@
                             var matName = matBtn.getAttribute('data-mat');
                             var mTpa = state.machines[mIdx];
                             if (mTpa && matName && state.records[mTpa]) {
-                                state.records[mTpa].mat = matName;
+                                currentPart(state.records[mTpa]).mat = matName;
                                 var pillsWrap = document.getElementById('mat-pills-' + mIdx);
                                 if (pillsWrap) {
                                     var allPills = pillsWrap.querySelectorAll('.mat-pill');
@@ -3500,7 +3669,8 @@
                         var name = state.machines[idx];
                         if (!name || !field || !state.records[name]) return;
 
-                        state.records[name][field] = input.value;
+                        if (field !== 'partName' && PART_FIELDS.indexOf(field) < 0) return;
+                        currentPart(state.records[name])[field] = input.value;
 
                         updateCardDisplays(idx, name);
                         updateUI(true, false);
@@ -3520,7 +3690,7 @@
                         }
                         state.history.unshift({
                             date: rep.dateStr,
-                            activeCount: rep.sum.items.length,
+                            activeCount: rep.sum.machinesWithData,
                             rawKg: rep.sum.grandRawKg,
                             text: rep.text
                         });
@@ -3819,12 +3989,24 @@
                         var idx = parseInt(delBtn.getAttribute('data-del-mat'), 10);
                         var removed = state.materials[idx];
                         if (!removed) return;
+                        var usedInShift = state.machines.some(function (name) {
+                            var rec = state.records[name];
+                            return rec && partsFor(rec).some(function (part, index) {
+                                return part.mat === removed && calcMachine(name, index).hasData;
+                            });
+                        });
+                        if (usedInShift) {
+                            showToast('Сырьё используется в текущей смене');
+                            return;
+                        }
                         state.materials.splice(idx, 1);
                         var fallback = state.materials[0];
 
                         for (var i = 0; i < state.machines.length; i++) {
                             var rec = state.records[state.machines[i]];
-                            if (rec && rec.mat === removed) rec.mat = fallback;
+                            if (rec) partsFor(rec).forEach(function (part) {
+                                if (part.mat === removed) part.mat = fallback;
+                            });
                         }
                         for (var p = 0; p < state.presets.length; p++) {
                             if (state.presets[p].mat === removed) state.presets[p].mat = fallback;

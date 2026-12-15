@@ -8,8 +8,8 @@ const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</scri
 const hook = "if (document.readyState === 'loading')";
 assert.equal(script.split(hook).length, 2);
 const scope = { document: { readyState: 'loading', addEventListener() {} } };
-vm.runInNewContext(script.replace(hook, 'globalThis.calc = { state, ensureRecords, calcSummary, fmtKg, buildReport }; ' + hook), scope);
-const { state, calcSummary, fmtKg, buildReport, ensureRecords } = scope.calc;
+vm.runInNewContext(script.replace(hook, 'globalThis.calc = { state, ensureRecords, calcSummary, fmtKg, buildReport, appendPart, currentPart, partsFor, loadState }; ' + hook), scope);
+const { state, calcSummary, fmtKg, buildReport, ensureRecords, appendPart, currentPart, partsFor, loadState } = scope.calc;
 function populate(machines) {
     state.machines = Object.keys(machines);
     state.records = Object.assign(Object.create(null), machines);
@@ -93,4 +93,79 @@ test('old records with numeric strings, decimal commas and batch values remain r
     assert.equal(sum.grandGoodParts, 15);
     assert.equal(fmtKg(sum.grandRawKg), '0.021');
     assert.equal(sum.items[0].machineBatchParts, 115);
+});
+
+test('adding a detail preserves a single-part shift and aggregates by part and material', () => {
+    populate({ A: rec({ partName: 'Крышка', perBox: '120', boxes: '3', defect: '12', weight: '2,5', batchPrev: '240' }) });
+    const machine = state.records.A;
+    assert.equal(appendPart(machine), true);
+    assert.equal(currentPart(machine).boxes, '');
+    assert.equal(partsFor(machine)[0].boxes, '3');
+    Object.assign(currentPart(machine), { partName: 'Корпус', mat: 'АБС', perBox: '10', boxes: '5', defect: '2', weight: '4', batchPrev: '30' });
+    const sum = calcSummary();
+    assert.equal(sum.machinesWithData, 1);
+    assert.equal(sum.activeCount, 1);
+    assert.equal(sum.items.length, 2);
+    assert.equal(sum.items[0].machineBatchParts, 600);
+    assert.equal(sum.items[1].machineBatchParts, 80);
+    assert.equal(sum.grandGoodParts, 410);
+    assert.equal(sum.grandDefectParts, 14);
+    assert.equal(fmtKg(sum.grandRawKg), '1.138');
+    assert.equal(fmtKg(sum.materialTotals.PP.rawTotalKg), '0.930');
+    assert.equal(fmtKg(sum.materialTotals.АБС.rawTotalKg), '0.208');
+    const report = buildReport().text;
+    assert.match(report, /A · Крышка \(PP\)/);
+    assert.match(report, /A · Корпус \(АБС\)/);
+    assert.match(report, /Расход сырья смены: 1\.138 кг/);
+});
+
+test('a blank added part is not counted; a different part with invalid data blocks the report totals', () => {
+    populate({ A: rec({ perBox: '12', boxes: '3', weight: '2' }) });
+    const machine = state.records.A;
+    appendPart(machine);
+    assert.equal(calcSummary().items.length, 1);
+    Object.assign(currentPart(machine), { partName: 'Корпус', defect: '4' });
+    machine.selectedPart = 0;
+    assert.equal(calcSummary().grandRawKg, null);
+    assert.equal(calcSummary().incomplete.join(), 'A · Корпус');
+    machine.active = false;
+    assert.equal(calcSummary().incomplete.length, 0);
+    assert.equal(calcSummary().items.length, 0);
+    assert.equal(calcSummary().idleCount, 1);
+});
+
+test('current data round-trips independently of selected part', () => {
+    populate({ A: rec({ perBox: '25', boxes: '2', weight: '3' }) });
+    appendPart(state.records.A);
+    Object.assign(currentPart(state.records.A), { mat: 'АБС', defect: '2', weight: '10' });
+    const copy = JSON.parse(JSON.stringify(state.records));
+    populate(copy);
+    assert.equal(state.records.A.selectedPart, 1);
+    assert.equal(currentPart(state.records.A).defect, '2');
+    assert.equal(fmtKg(calcSummary().grandRawKg), '0.170');
+    state.records.A.selectedPart = 999;
+    assert.equal(currentPart(state.records.A).boxes, '2');
+    assert.equal(fmtKg(calcSummary().grandRawKg), '0.170');
+});
+
+test('migration imports multiple original Android parts once, with separate materials', () => {
+    scope.window = { localStorage: { getItem() { return null; } }, TpaAndroid: {
+        getLegacyState() {
+            return JSON.stringify({ data: JSON.stringify([{ enabled: true, parts: [
+                { name: 'Старая крышка', material: 'PP', perBox: '2', boxes: '3', weight: '10' },
+                { name: 'Старый корпус', material: 'Новый материал', defect: '1', weight: '20' }
+            ] }]) });
+        }
+    }};
+    loadState();
+    const sum = calcSummary();
+    assert.equal(sum.items.length, 2);
+    assert.equal(sum.machinesWithData, 1);
+    assert.equal(fmtKg(sum.grandRawKg), '0.080');
+    assert.match(buildReport().text, /ТПА 1 · Старый корпус/);
+    scope.window.localStorage.getItem = () => '{"machines":["A"],"records":{"A":{"active":true,"mat":"PP","boxes":"3","perBox":"2","weight":"1"}}}';
+    scope.window.TpaAndroid.getLegacyState = () => { throw Error('Must not reimport'); };
+    loadState();
+    assert.equal(calcSummary().items.length, 1);
+    assert.equal(fmtKg(calcSummary().grandRawKg), '0.006');
 });
