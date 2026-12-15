@@ -1733,6 +1733,8 @@
             opacity: 1;
             transform: translateX(-50%) translateY(0);
         }
+        .calc-input[aria-invalid="true"] { border-color: var(--defect); outline: 1px solid var(--defect); }
+        .summary-actions button:disabled, #btn-save-shift:disabled, #btn-share-report:disabled { opacity: .48; cursor: not-allowed; }
     </style>
 </head>
 <body>
@@ -2179,7 +2181,7 @@
             var state = {
                 machines: DEFAULT_MACHINES.slice(),
                 materials: DEFAULT_MATERIALS.slice(),
-                records: {},
+                records: Object.create(null),
                 presets: [],
                 history: [],
                 legacyBackup: null,
@@ -2238,7 +2240,7 @@
                             var archivedPresets = [];
                             state.machines = DEFAULT_MACHINES.slice();
                             state.materials = DEFAULT_MATERIALS.slice();
-                            state.records = {};
+                            state.records = Object.create(null);
                             for (var i = 0; i < state.machines.length; i++) {
                                 var machine = state.machines[i];
                                 var oldMachine = legacyData[i] || {};
@@ -2296,7 +2298,7 @@
                             } else {
                             if (Array.isArray(parsed.machines) && parsed.machines.length > 0) state.machines = parsed.machines;
                             if (Array.isArray(parsed.materials) && parsed.materials.length > 0) state.materials = parsed.materials;
-                            if (parsed.records && typeof parsed.records === 'object') state.records = parsed.records;
+                            if (parsed.records && typeof parsed.records === 'object') state.records = Object.assign(Object.create(null), parsed.records);
                             if (Array.isArray(parsed.presets)) state.presets = parsed.presets;
                             if (Array.isArray(parsed.history)) state.history = parsed.history;
                             if (parsed.legacyBackup) state.legacyBackup = parsed.legacyBackup;
@@ -2346,28 +2348,24 @@
                     .replace(/"/g, '&quot;');
             }
 
-            function sanitizeInt(val) {
-                return String(val || '').replace(/[^\d]/g, '');
-            }
-
-            function sanitizeDecimal(val) {
-                var s = String(val || '').replace(/,/g, '.').replace(/[^0-9.]/g, '');
-                var parts = s.split('.');
-                if (parts.length > 2) s = parts[0] + '.' + parts.slice(1).join('');
-                return s;
-            }
-
-            function num(val) {
-                var n = parseFloat(String(val || '').replace(',', '.'));
-                return (!isNaN(n) && n > 0) ? n : 0;
+            // Keep the text the operator entered. An invalid number must not become
+            // another, seemingly valid value (e.g. -12 → 12 or 1,5 boxes → 15).
+            function readQuantity(val, decimal) {
+                var raw = String(val == null ? '' : val).trim();
+                if (raw === '') return 0;
+                var pattern = decimal ? /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/ : /^\d+$/;
+                if (!pattern.test(raw)) return NaN;
+                var n = Number(raw.replace(',', '.'));
+                return Number.isFinite(n) && n <= 9999999 ? n : NaN;
             }
 
             function fmtInt(n) {
+                if (n == null) return '—';
                 return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
             }
 
             function fmtKg(n) {
-                return n.toFixed(3);
+                return n == null ? '—' : n.toFixed(3);
             }
 
             function safeOpenUrl(url) {
@@ -2420,24 +2418,47 @@
             /* ======================================================================
                4. МАТЕМАТИКА (СТРОГО ПО СМЕНЕ + ИНДИВИДУАЛЬНАЯ ПАРТИЯ СТАНКА)
                ====================================================================== */
+            function addKnown(a, b) {
+                return a == null || b == null ? null : a + b;
+            }
+
             function calcMachine(name) {
                 var rec = state.records[name] || defaultRecord();
-                var perBox = num(rec.perBox);
-                var boxes = num(rec.boxes);
-                var defectParts = num(rec.defect);
-                var weight = num(rec.weight);
-                var batchPrev = num(rec.batchPrev);
+                var perBox = readQuantity(rec.perBox, false);
+                var boxes = readQuantity(rec.boxes, false);
+                var defectParts = readQuantity(rec.defect, false);
+                var weight = readQuantity(rec.weight, true);
+                var batchPrev = readQuantity(rec.batchPrev, false);
+                var badFields = {
+                    perBox: !Number.isFinite(perBox) || (boxes > 0 && perBox === 0),
+                    boxes: !Number.isFinite(boxes),
+                    defect: !Number.isFinite(defectParts),
+                    weight: !Number.isFinite(weight),
+                    batchPrev: !Number.isFinite(batchPrev)
+                };
+                var goodParts = badFields.perBox || badFields.boxes ? null : perBox * boxes;
+                var issues = [];
+                if (Object.keys(badFields).some(function (key) { return badFields[key]; })) {
+                    issues.push('Проверьте выделенные поля');
+                }
+                if ((goodParts > 0 || defectParts > 0 || batchPrev > 0) && weight === 0) {
+                    badFields.weight = true;
+                    issues.push('Укажите вес одной детали');
+                }
+                if (badFields.perBox && perBox === 0) issues.push('Укажите количество деталей в коробке');
 
-                var goodParts = perBox * boxes;
-                var goodWeightKg = (goodParts * weight) / 1000;
-                var defectWeightKg = (defectParts * weight) / 1000;
-                var rawTotalKg = goodWeightKg + defectWeightKg;
-
-                // Индивидуальная партия конкретного станка
-                var machineBatchParts = batchPrev + goodParts;
-                var machineBatchWeightKg = (machineBatchParts * weight) / 1000;
-
-                var hasData = (goodParts > 0 || defectParts > 0 || batchPrev > 0);
+                function mass(count) {
+                    if (count === 0) return 0;
+                    return count == null || badFields.weight ? null : count * weight / 1000;
+                }
+                defectParts = badFields.defect ? null : defectParts;
+                batchPrev = badFields.batchPrev ? null : batchPrev;
+                var goodWeightKg = mass(goodParts);
+                var defectWeightKg = mass(defectParts);
+                var rawTotalKg = addKnown(goodWeightKg, defectWeightKg);
+                var machineBatchParts = addKnown(batchPrev, goodParts);
+                var machineBatchWeightKg = mass(machineBatchParts);
+                var hasData = goodParts > 0 || defectParts > 0 || batchPrev > 0 || issues.length > 0;
 
                 return {
                     name: name,
@@ -2452,13 +2473,16 @@
                     batchPrev: batchPrev,
                     machineBatchParts: machineBatchParts,
                     machineBatchWeightKg: machineBatchWeightKg,
+                    badFields: badFields,
+                    issues: issues,
                     hasData: hasData
                 };
             }
 
             function calcSummary() {
                 var items = [];
-                var materialTotals = {};
+                var materialTotals = Object.create(null);
+                var incomplete = [];
                 var grandGoodParts = 0;
                 var grandDefectParts = 0;
                 var grandGoodKg = 0;
@@ -2474,11 +2498,12 @@
 
                     if (m.active && m.hasData) {
                         items.push(m);
-                        grandGoodParts += m.goodParts;
-                        grandDefectParts += m.defectParts;
-                        grandGoodKg += m.goodWeightKg;
-                        grandDefectKg += m.defectWeightKg;
-                        grandRawKg += m.rawTotalKg;
+                        if (m.issues.length) incomplete.push(m.name);
+                        grandGoodParts = addKnown(grandGoodParts, m.goodParts);
+                        grandDefectParts = addKnown(grandDefectParts, m.defectParts);
+                        grandGoodKg = addKnown(grandGoodKg, m.goodWeightKg);
+                        grandDefectKg = addKnown(grandDefectKg, m.defectWeightKg);
+                        grandRawKg = addKnown(grandRawKg, m.rawTotalKg);
 
                         if (!materialTotals[m.mat]) {
                             materialTotals[m.mat] = {
@@ -2488,15 +2513,16 @@
                                 defectKg: 0
                             };
                         }
-                        materialTotals[m.mat].rawTotalKg += m.rawTotalKg;
-                        materialTotals[m.mat].goodKg += m.goodWeightKg;
-                        materialTotals[m.mat].defectKg += m.defectWeightKg;
+                        materialTotals[m.mat].rawTotalKg = addKnown(materialTotals[m.mat].rawTotalKg, m.rawTotalKg);
+                        materialTotals[m.mat].goodKg = addKnown(materialTotals[m.mat].goodKg, m.goodWeightKg);
+                        materialTotals[m.mat].defectKg = addKnown(materialTotals[m.mat].defectKg, m.defectWeightKg);
                     }
                 }
 
                 return {
                     items: items,
                     materialTotals: materialTotals,
+                    incomplete: incomplete,
                     grandGoodParts: grandGoodParts,
                     grandDefectParts: grandDefectParts,
                     grandGoodKg: grandGoodKg,
@@ -2511,6 +2537,7 @@
                5. РЕНДЕР КАРТОЧЕК ТПА
                ====================================================================== */
             function miniKpiHtml(m) {
+                if (m.issues.length) return '<span class="kpi-defect">' + esc(m.issues.join('. ')) + '</span>';
                 if (!m.hasData) return '<span class="kpi-muted">Нет данных за смену</span>';
                 var arr = ['<span class="kpi-good">Гот: ' + fmtInt(m.goodParts) + ' шт</span>'];
                 if (m.defectParts > 0) arr.push('<span class="kpi-defect">Брак: ' + fmtInt(m.defectParts) + ' шт</span>');
@@ -2555,6 +2582,16 @@
                 if (stripEl) stripEl.innerHTML = liveStripHtml(m);
                 var badgeEl = document.getElementById('mat-badge-' + idx);
                 if (badgeEl) badgeEl.textContent = m.mat;
+                var card = document.querySelector('.tpa-card[data-idx="' + idx + '"]');
+                if (card) markInvalidFields(card, m);
+            }
+
+            function markInvalidFields(card, m) {
+                var inputs = card.querySelectorAll('.calc-input');
+                for (var i = 0; i < inputs.length; i++) {
+                    var bad = m.badFields[inputs[i].getAttribute('data-field')];
+                    inputs[i].setAttribute('aria-invalid', bad ? 'true' : 'false');
+                }
             }
 
             function renderMachines() {
@@ -2650,6 +2687,9 @@
                     '</article>';
                 }
                 container.innerHTML = html;
+                for (var idx = 0; idx < container.children.length; idx++) {
+                    markInvalidFields(container.children[idx], calcMachine(state.machines[idx]));
+                }
                 updateFilterEmptyHint();
             }
 
@@ -2698,8 +2738,14 @@
 
                 actions.classList.remove('hidden');
 
-                var totalParts = sum.grandGoodParts + sum.grandDefectParts;
+                var totalParts = addKnown(sum.grandGoodParts, sum.grandDefectParts);
                 var html = '';
+
+                if (sum.incomplete.length) {
+                    html += '<div class="empty-state" role="status"><strong>Не все данные заполнены верно</strong>Проверьте выделенные поля: ' + esc(sum.incomplete.join(', ')) + '. До исправления отчёт нельзя сохранить или отправить.</div>';
+                }
+                document.getElementById('btn-save-shift').disabled = sum.incomplete.length > 0;
+                document.getElementById('btn-share-report').disabled = sum.incomplete.length > 0;
 
                 // Hero-блок (строго по смене, без общих партий)
                 html += '<div class="hero-summary"><div class="hero-summary-inner shimmer-sweep num">' +
@@ -2732,13 +2778,13 @@
                 var matKeys = Object.keys(sum.materialTotals);
                 for (var k = 0; k < matKeys.length; k++) {
                     var mt = sum.materialTotals[matKeys[k]];
-                    var sharePct = sum.grandRawKg > 0 ? Math.min(100, (mt.rawTotalKg / sum.grandRawKg) * 100) : 0;
+                    var sharePct = sum.grandRawKg == null || mt.rawTotalKg == null ? null : (sum.grandRawKg > 0 ? Math.min(100, (mt.rawTotalKg / sum.grandRawKg) * 100) : 0);
                     html += '<div class="summary-card"><div class="summary-card-inner">' +
                         '<div class="summary-head">' +
-                            '<div class="summary-title">' + esc(mt.mat) + ' <span class="mat-badge">' + sharePct.toFixed(0) + '%</span></div>' +
+                            '<div class="summary-title">' + esc(mt.mat) + ' <span class="mat-badge">' + (sharePct == null ? '—' : sharePct.toFixed(0) + '%') + '</span></div>' +
                             '<div class="summary-total">' + fmtKg(mt.rawTotalKg) + ' кг</div>' +
                         '</div>' +
-                        '<div class="mat-progress-track"><div class="mat-progress-fill" style="width:' + sharePct.toFixed(1) + '%;"></div></div>' +
+                        '<div class="mat-progress-track"><div class="mat-progress-fill" style="width:' + (sharePct == null ? 0 : sharePct.toFixed(1)) + '%;"></div></div>' +
                         '<div class="stat-rows">' +
                             '<div class="stat-row"><span class="stat-lbl">Готовые за смену:</span><span class="stat-val good">' + fmtKg(mt.goodKg) + ' кг</span></div>' +
                             '<div class="stat-row"><span class="stat-lbl">Брак за смену:</span><span class="stat-val defect">' + fmtKg(mt.defectKg) + ' кг</span></div>' +
@@ -3119,19 +3165,29 @@
                     var cmp = compareVersions(cleanRemote, APP_VERSION);
 
                     if (cmp > 0) {
-                        var downloadUrl = data.html_url || ('https://github.com/' + repo + '/releases');
+                        var downloadUrl = '';
                         var apkName = '';
                         var apkSizeMb = '';
                         if (Array.isArray(data.assets)) {
                             for (var i = 0; i < data.assets.length; i++) {
                                 var a = data.assets[i];
-                                if (a && a.name && /\.apk$/i.test(a.name) && a.browser_download_url) {
+                                if (a && a.name === 'app-release.apk' && a.browser_download_url) {
                                     downloadUrl = a.browser_download_url;
                                     apkName = a.name;
                                     if (a.size) apkSizeMb = (a.size / (1024 * 1024)).toFixed(1);
                                     break;
                                 }
                             }
+                        }
+
+                        if (!downloadUrl) {
+                            latestReleaseCache = null;
+                            updateStatusText = 'У релиза v' + cleanRemote + ' нет APK';
+                            updateStatusType = '';
+                            if (dotEl) dotEl.classList.remove('visible');
+                            renderUpdateSettings();
+                            if (isManual) showToast(updateStatusText);
+                            return;
                         }
 
                         var pubDate = data.published_at ? new Date(data.published_at).toLocaleDateString('ru-RU') : '';
@@ -3444,9 +3500,7 @@
                         var name = state.machines[idx];
                         if (!name || !field || !state.records[name]) return;
 
-                        var clean = (field === 'weight') ? sanitizeDecimal(input.value) : sanitizeInt(input.value);
-                        if (input.value !== clean) input.value = clean;
-                        state.records[name][field] = clean;
+                        state.records[name][field] = input.value;
 
                         updateCardDisplays(idx, name);
                         updateUI(true, false);
@@ -3459,6 +3513,7 @@
                 if (saveShiftBtn) {
                     saveShiftBtn.addEventListener('click', function () {
                         var rep = buildReport();
+                        if (rep.sum.incomplete.length) return;
                         if (rep.sum.items.length === 0) {
                             showToast('Нет данных для сохранения');
                             return;
@@ -3481,6 +3536,7 @@
                 if (shareReportBtn) {
                     shareReportBtn.addEventListener('click', function () {
                         var rep = buildReport();
+                        if (rep.sum.incomplete.length || !rep.sum.items.length) return;
                         openShareWithText('Отчёт по смене', rep.text);
                     });
                 }
@@ -3567,21 +3623,8 @@
                     });
                 }
 
-                // Живая фильтрация полей шаблона
                 var npWeight = document.getElementById('new-preset-weight');
-                if (npWeight) {
-                    npWeight.addEventListener('input', function () {
-                        var clean = sanitizeDecimal(npWeight.value);
-                        if (npWeight.value !== clean) npWeight.value = clean;
-                    });
-                }
                 var npPerBox = document.getElementById('new-preset-perbox');
-                if (npPerBox) {
-                    npPerBox.addEventListener('input', function () {
-                        var clean = sanitizeInt(npPerBox.value);
-                        if (npPerBox.value !== clean) npPerBox.value = clean;
-                    });
-                }
 
                 // Выбор сырья для нового шаблона
                 var npMatPills = document.getElementById('new-preset-mat-pills');
@@ -3607,8 +3650,12 @@
                             showToast('Введите название шаблона');
                             return;
                         }
-                        var weight = sanitizeDecimal(npWeight ? npWeight.value : '');
-                        var perBox = sanitizeInt(npPerBox ? npPerBox.value : '');
+                        var weight = npWeight ? npWeight.value.trim() : '';
+                        var perBox = npPerBox ? npPerBox.value.trim() : '';
+                        if (!Number.isFinite(readQuantity(weight, true)) || !Number.isFinite(readQuantity(perBox, false))) {
+                            showToast('Проверьте вес и целое число деталей в коробке');
+                            return;
+                        }
                         state.presets.push({
                             name: name,
                             mat: newPresetMat || state.materials[0] || '',
@@ -3832,7 +3879,7 @@
                 var updDlBtn = document.getElementById('btn-update-download');
                 if (updDlBtn) {
                     updDlBtn.addEventListener('click', function () {
-                        if (latestReleaseCache && latestReleaseCache.downloadUrl) {
+                        if (latestReleaseCache && !latestReleaseCache.isDemo && latestReleaseCache.downloadUrl) {
                             if (window.TpaAndroid && typeof window.TpaAndroid.downloadApk === 'function') {
                                 window.TpaAndroid.downloadApk(latestReleaseCache.downloadUrl);
                             } else {
@@ -3899,6 +3946,12 @@
 
             function init() {
                 loadState();
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'hidden' && saveTimer !== null) saveStateImmediate();
+                });
+                window.addEventListener('pagehide', function () {
+                    if (saveTimer !== null) saveStateImmediate();
+                });
 
                 var pillText = document.getElementById('version-pill-text');
                 if (pillText) pillText.textContent = 'v' + APP_VERSION;

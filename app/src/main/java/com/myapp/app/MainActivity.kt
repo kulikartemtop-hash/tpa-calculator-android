@@ -1,14 +1,13 @@
 package com.myapp.app
 
 import android.app.DownloadManager
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -19,20 +18,18 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
-import java.io.FileOutputStream
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
     private var pendingApkUrl: String? = null
-    private var downloadId: Long = -1L
-
-    private val downloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
-            if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
-            installDownloadedApk()
+    private val updatePrefs by lazy { getSharedPreferences("tpa_apk_download", MODE_PRIVATE) }
+    private val apkDownloads by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val watchDownload = object : Runnable {
+        override fun run() {
+            if (checkApkDownload()) mainHandler.postDelayed(this, 1000)
         }
     }
 
@@ -41,7 +38,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(58, 6, 20)
         window.navigationBarColor = android.graphics.Color.rgb(6, 2, 4)
 
-        registerReceiverCompat()
+        pendingApkUrl = savedInstanceState?.getString("pendingApkUrl")
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -98,14 +95,24 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
-    private fun registerReceiverCompat() {
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(downloadReceiver, filter)
-        }
+    override fun onResume() {
+        super.onResume()
+        refreshDownloadWatch()
+    }
+
+    override fun onPause() {
+        mainHandler.removeCallbacks(watchDownload)
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingApkUrl", pendingApkUrl)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun refreshDownloadWatch() {
+        mainHandler.removeCallbacks(watchDownload)
+        mainHandler.post(watchDownload)
     }
 
     private fun openExternal(uri: Uri) {
@@ -117,7 +124,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startApkDownload(url: String) {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
-        if (uri.scheme != "https" || uri.host !in setOf("github.com", "objects.githubusercontent.com")) {
+        if (uri.scheme != "https" || uri.host != "github.com" ||
+            uri.pathSegments.size != 6 || uri.pathSegments[2] != "releases" ||
+            uri.pathSegments[3] != "download" || !uri.lastPathSegment.orEmpty().endsWith(".apk", ignoreCase = true)
+        ) {
             runOnUiThread { Toast.makeText(this, "Ссылка на APK недействительна", Toast.LENGTH_SHORT).show() }
             return
         }
@@ -129,47 +139,78 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
+        if (updatePrefs.getLong("id", -1L) >= 0L) {
+            Toast.makeText(this, "Загрузка обновления уже начата", Toast.LENGTH_SHORT).show()
+            refreshDownloadWatch()
+            return
+        }
         runCatching {
+            val root = requireNotNull(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))
+            val folder = File(root, "tpa-updates")
+            if (!folder.exists()) check(folder.mkdirs())
+            // Previous installer files are kept until the next requested download.
+            folder.listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.forEach { it.delete() }
+            val name = "tpa-" + java.util.UUID.randomUUID() + ".apk"
             val request = DownloadManager.Request(uri)
                 .setTitle("TPA Premium")
                 .setDescription("Загрузка обновления")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "tpa-premium-update.apk")
-            downloadId = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-            runOnUiThread { Toast.makeText(this, "Загружаю обновление…", Toast.LENGTH_SHORT).show() }
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "tpa-updates/$name")
+            val id = apkDownloads.enqueue(request)
+            if (!updatePrefs.edit().putLong("id", id).putString("name", name).commit()) {
+                apkDownloads.remove(id)
+                error("Could not save download state")
+            }
+            Toast.makeText(this, "Загружаю обновление…", Toast.LENGTH_SHORT).show()
+            refreshDownloadWatch()
         }.onFailure {
-            runOnUiThread { Toast.makeText(this, "Не удалось начать загрузку APK", Toast.LENGTH_LONG).show() }
+            Toast.makeText(this, "Не удалось начать загрузку APK", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun installDownloadedApk() {
-        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-        val query = DownloadManager.Query().setFilterById(downloadId)
-        manager.query(query).use { cursor ->
-            if (!cursor.moveToFirst() || cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) != DownloadManager.STATUS_SUCCESSFUL) {
-                Toast.makeText(this, "Не удалось скачать APK", Toast.LENGTH_LONG).show()
-                return
-            }
+    // Poll only while visible. The owned DownloadManager row survives rotation,
+    // app backgrounding, and process recreation without relying on a broadcast.
+    private fun checkApkDownload(): Boolean {
+        val id = updatePrefs.getLong("id", -1L)
+        if (id < 0L) return false
+        val status = runCatching {
+            apkDownloads.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                else DownloadManager.STATUS_FAILED
+            } ?: DownloadManager.STATUS_FAILED
+        }.getOrDefault(DownloadManager.STATUS_FAILED)
+        if (status != DownloadManager.STATUS_FAILED && status != DownloadManager.STATUS_SUCCESSFUL) return true
+        val name = updatePrefs.getString("name", "").orEmpty()
+        if (status == DownloadManager.STATUS_FAILED || !Regex("tpa-[a-f0-9-]+[.]apk").matches(name)) {
+            updatePrefs.edit().clear().apply()
+            runCatching { apkDownloads.remove(id) }
+            Toast.makeText(this, "Не удалось скачать APK. Попробуйте ещё раз.", Toast.LENGTH_LONG).show()
+            return false
         }
-        val source = manager.getUriForDownloadedFile(downloadId) ?: run {
-            Toast.makeText(this, "Файл обновления не найден", Toast.LENGTH_LONG).show()
-            return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Чтобы установить обновление, разрешите установку для TPA Premium", Toast.LENGTH_LONG).show()
+            return false
         }
+        updatePrefs.edit().clear().apply()
         runCatching {
-            val apk = File(cacheDir, "tpa-premium-update.apk")
-            contentResolver.openInputStream(source).use { input ->
-                requireNotNull(input)
-                FileOutputStream(apk).use { output -> input.copyTo(output) }
-            }
+            val root = requireNotNull(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))
+            val apk = File(root, "tpa-updates/$name")
+            val incoming = requireNotNull(packageManager.getPackageArchiveInfo(apk.absolutePath, 0))
+            val current = packageManager.getPackageInfo(packageName, 0)
+            require(incoming.packageName == packageName &&
+                androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(incoming) >
+                androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(current))
             val apkUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
             startActivity(Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         }.onFailure {
-            Toast.makeText(this, "Не удалось открыть установщик APK", Toast.LENGTH_LONG).show()
+            runCatching { apkDownloads.remove(id) }
+            Toast.makeText(this, "APK повреждён или не подходит для обновления TPA Premium", Toast.LENGTH_LONG).show()
         }
+        return false
     }
 
     @Suppress("DEPRECATION")
@@ -188,7 +229,7 @@ class MainActivity : ComponentActivity() {
             webView.removeJavascriptInterface("TpaAndroid")
             webView.destroy()
         }
-        runCatching { unregisterReceiver(downloadReceiver) }
+        mainHandler.removeCallbacks(watchDownload)
         super.onDestroy()
     }
 
