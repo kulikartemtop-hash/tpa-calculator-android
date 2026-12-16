@@ -1752,6 +1752,90 @@
         .voice-row small { color:var(--defect); overflow-wrap:anywhere; }
         .voice-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
         #voice-apply:disabled { opacity:.5; }
+        /* In-app badge only. A brief transform animation releases the compositor afterwards. */
+        .brand-logo {
+            isolation: isolate;
+            perspective: 86px;
+            border-color: #c59452;
+            background: radial-gradient(ellipse at 34% 18%, #952d4a 0%, #571125 48%, #230713 100%);
+            box-shadow: inset 0 1px 0 #f7d68c85, inset 0 -2px 6px #230511, 0 3px 8px #11030899;
+        }
+
+        .brand-mark {
+            width: 90%;
+            height: 90%;
+            transform: rotateX(7deg) rotateY(-12deg);
+            transform-origin: 50% 52%;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            .brand-mark { animation: tpa-brand-turn 2.2s ease-in-out 2; }
+            #splash-screen + .app-shell .brand-mark { animation-play-state: paused; }
+        }
+
+        @keyframes tpa-brand-turn {
+            0%, 100% { transform: rotateX(7deg) rotateY(-12deg); }
+            38% { transform: translateY(-1px) rotateX(-15deg) rotateY(25deg); }
+            68% { transform: rotateX(10deg) rotateY(-27deg); }
+        }
+
+        @media (max-width: 480px) {
+            .brand-wrap { gap: 7px; }
+            .brand-text {
+                flex: 1;
+                display: grid;
+                grid-template-columns: max-content minmax(0, 1fr);
+                align-items: center;
+                gap: 3px 4px;
+            }
+            .brand-title-row { display: contents; }
+            .brand-title { grid-area: 1 / 1 / 2 / 3; font-size: .81rem; }
+            .version-pill { grid-area: 2 / 1; justify-self: start; padding-inline: 5px; }
+            .brand-subtitle { grid-area: 2 / 2; }
+        }
+
+        @media (max-width: 360px) {
+            .header-actions { gap: 4px; }
+            .app-header .icon-btn { width: 32px; }
+            .brand-subtitle { display: none; }
+        }
+
+        .app-top-stack { position:sticky; top:0; z-index:50; }
+        .app-top-stack > .app-header { position:relative; top:auto; z-index:auto; }
+        .download-progress[hidden], .download-progress [hidden] { display:none !important; }
+        .download-progress {
+            padding: 9px 14px 10px;
+            display:grid;
+            gap:5px;
+            color:var(--text-primary);
+            background:linear-gradient(115deg,#370c19,#1a0710 72%,#11050b);
+            border-bottom:1px solid var(--gold-line);
+            box-shadow:0 6px 12px rgba(0,0,0,.26);
+        }
+        .download-row { display:flex; align-items:center; gap:7px; min-width:0; }
+        .download-title { flex:1 1 auto; min-width:0; font-size:.84rem; font-weight:800; line-height:1.28; }
+        .download-icon { flex:none; color:var(--gold-bright); }
+        .download-percent { flex:none; color:var(--gold-bright); font-size:.87rem; font-weight:900; }
+        .download-close {
+            border:1px solid var(--gold-line); border-radius:8px; background:transparent;
+            color:var(--text-primary); min-width:36px; min-height:36px; padding:0;
+        }
+        .download-track { height:6px; border-radius:999px; overflow:hidden; background:rgba(237,200,119,.18); }
+        .download-fill {
+            height:100%; width:100%; transform:scaleX(0); transform-origin:left;
+            border-radius:inherit; background:linear-gradient(90deg,#c9894a,#f8d997);
+            transition:transform .28s ease-out;
+        }
+        .download-fill.indeterminate { width:32%; transform:translateX(-104%); animation:download-sweep 1.65s ease-in-out infinite; }
+        .download-fill.indeterminate.static { animation:none; transform:translateX(105%); opacity:.58; }
+        @keyframes download-sweep { to { transform:translateX(320%); } }
+        .download-details { display:flex; flex-wrap:wrap; gap:3px 8px; min-width:0; color:var(--text-secondary);
+            font-size:.73rem; line-height:1.25; }
+        .download-details span:first-child { color:var(--gold-bright); }
+        @media (prefers-reduced-motion: reduce) {
+            .download-fill { transition:none; }
+            .download-fill.indeterminate { animation:none; transform:translateX(105%); }
+        }
     </style>
 </head>
 <body>
@@ -1785,13 +1869,38 @@
 
     <div class="app-shell">
         <!-- Верхняя шапка -->
+        <div class="app-top-stack">
         <header class="app-header">
             <div class="brand-wrap">
-                <div class="brand-logo shimmer-sweep">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                        <polyline points="2 17 12 22 22 17"/>
-                        <polyline points="2 12 12 17 22 12"/>
+                <div class="brand-logo" aria-hidden="true">
+                    <svg class="brand-mark" viewBox="0 0 64 64" fill="none" focusable="false">
+                        <defs>
+                            <linearGradient id="tpa-mark-face" x1="13" y1="13" x2="53" y2="49" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#fff5c3"/><stop offset=".34" stop-color="#f6ce78"/>
+                                <stop offset=".57" stop-color="#b27428"/><stop offset=".8" stop-color="#f9d793"/><stop offset="1" stop-color="#c88a3a"/>
+                            </linearGradient>
+                            <linearGradient id="tpa-mark-wall" x1="24" y1="26" x2="54" y2="50" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#9a5c24"/><stop offset="1" stop-color="#472011"/>
+                            </linearGradient>
+                            <linearGradient id="tpa-mark-core" x1="23" y1="22" x2="43" y2="46" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#7e1d3b"/><stop offset="1" stop-color="#1b060e"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- Isometric mould: recessed bed, extruded uprights and gold press head. -->
+                        <path d="M8 46 36 58 57 47 28 36Z" fill="#13040c" opacity=".8"/>
+                        <path d="M9 43 34 52 55 42v6L34 59 9 49Z" fill="url(#tpa-mark-wall)"/>
+                        <path d="M9 43 30 33 55 42 34 52Z" fill="url(#tpa-mark-face)"/>
+                        <path d="m18 43 13-6 15 5-13 6Z" fill="url(#tpa-mark-core)" stroke="#f8d48a" stroke-width=".8"/>
+                        <path d="m12 18 7 3v18l-7 4Zm29 10 8-4v18l-8 4Z" fill="url(#tpa-mark-wall)"/>
+                        <path d="m12 18 3-2 7 3v18l-3 2V21Zm29 10 3-1v17l-3 2Z" fill="url(#tpa-mark-face)"/>
+                        <path d="M10 14 33 22 54 12v8L33 31 10 22Z" fill="url(#tpa-mark-wall)"/>
+                        <path d="M10 14 31 4 54 12 33 22Z" fill="url(#tpa-mark-face)"/>
+                        <path d="M10 14 33 22 54 12" stroke="#fff3c0" stroke-width="1.2" stroke-linejoin="round"/>
+                        <path d="m19 14 12-6 14 5-12 6Z" fill="url(#tpa-mark-core)" stroke="#fbdf98" stroke-width="1"/>
+                        <path d="m24 13 7-3 8 3-7 3Z" fill="#d9a85d"/>
+                        <path d="m26 28 7 3 6-3v6l-6 7-7-3Z" fill="url(#tpa-mark-face)"/>
+                        <path d="M33 31v10l6-7v-6Z" fill="#93551d"/>
+                        <path d="M33 52 55 42M34 52v6M13 21l4 2" stroke="#ffe0a0" stroke-width=".9" opacity=".8"/>
                     </svg>
                 </div>
                 <div class="brand-text">
@@ -1835,6 +1944,26 @@
                 </button>
             </div>
         </header>
+        <section class="download-progress" id="download-progress" aria-labelledby="download-title" hidden>
+            <div class="download-row">
+                <svg class="download-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+                </svg>
+                <span class="download-title" id="download-title" role="status" aria-live="polite"></span>
+                <span class="download-percent num" id="download-percent" aria-hidden="true" hidden></span>
+                <button class="download-close" id="download-close" type="button" aria-label="Скрыть статус обновления" hidden>×</button>
+            </div>
+            <div class="download-track" id="download-track" role="progressbar" aria-labelledby="download-title"
+                aria-describedby="download-amount" aria-valuemin="0" aria-valuemax="100">
+                <div class="download-fill" id="download-fill"></div>
+            </div>
+            <div class="download-details">
+                <span class="num" id="download-amount"></span>
+                <span id="download-note"></span>
+            </div>
+        </section>
+        </div>
 
         <!-- Живая KPI-панель + Вкладки -->
         <div class="top-panel">
@@ -2195,6 +2324,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="voice.js"></script>
+    <script src="update-progress.js"></script>
     <script>
         (function () {
             'use strict';
@@ -4380,6 +4510,56 @@
                 try { handleVoiceResult(JSON.parse(json)); } catch (e) {}
             };
 
+            function bindUpdateProgress() {
+                if (!window.TpaUpdateProgress) return;
+                var panel = document.getElementById('download-progress');
+                var title = document.getElementById('download-title');
+                var amount = document.getElementById('download-amount');
+                var note = document.getElementById('download-note');
+                var track = document.getElementById('download-track');
+                var fill = document.getElementById('download-fill');
+                var percent = document.getElementById('download-percent');
+                var close = document.getElementById('download-close');
+                var stage = 'idle';
+                var hiddenStage = '';
+
+                function render(raw) {
+                    var view = window.TpaUpdateProgress.view(raw);
+                    if (!view) return;
+                    if (stage !== view.state) hiddenStage = '';
+                    stage = view.state;
+                    panel.hidden = view.hidden || hiddenStage === stage;
+                    if (panel.hidden) return;
+                    if (title.textContent !== view.title) title.textContent = view.title;
+                    amount.textContent = view.amount;
+                    note.textContent = view.note;
+                    amount.hidden = !view.amount;
+                    note.hidden = !view.note;
+                    track.hidden = !view.track;
+                    var determinate = view.track && view.percent != null;
+                    percent.hidden = !determinate;
+                    if (determinate) {
+                        percent.textContent = view.percent + '%';
+                        track.setAttribute('aria-valuenow', view.percent);
+                        fill.style.transform = 'scaleX(' + view.percent / 100 + ')';
+                    } else {
+                        track.removeAttribute('aria-valuenow');
+                        fill.style.removeProperty('transform');
+                    }
+                    fill.classList.toggle('indeterminate', view.track && !determinate);
+                    fill.classList.toggle('static', !view.animate);
+                    close.hidden = !view.terminal;
+                }
+
+                close.addEventListener('click', function () { hiddenStage = stage; panel.hidden = true; });
+                window.tpaDownloadProgress = render;
+                try {
+                    if (window.TpaAndroid && typeof window.TpaAndroid.getUpdateProgress === 'function') {
+                        render(window.TpaAndroid.getUpdateProgress());
+                    }
+                } catch (e) {}
+            }
+
             function init() {
                 loadState();
                 document.addEventListener('visibilitychange', function () {
@@ -4396,6 +4576,7 @@
                 updateUI(false, true);
                 bindEvents();
                 bindVoice();
+                bindUpdateProgress();
 
                 var splash = document.getElementById('splash-screen');
                 if (splash) {

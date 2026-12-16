@@ -28,6 +28,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var assetLoader: WebViewAssetLoader
     private var pendingApkUrl: String? = null
     private var pendingVoiceId: String? = null
+    // Read by WebView's bridge thread, written only on the activity thread.
+    @Volatile private var downloadUi = """{"state":"idle","bytes":0,"total":-1}"""
+    private data class ApkTransfer(val status: Int, val bytes: Long = 0L, val total: Long = -1L)
+
     private val updatePrefs by lazy { getSharedPreferences("tpa_apk_download", MODE_PRIVATE) }
     private val apkDownloads by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -87,6 +91,10 @@ class MainActivity : ComponentActivity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     assetLoader.shouldInterceptRequest(request.url)
 
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (url == CALCULATOR_URL) sendDownloadUi()
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
                     return if (uri.host == "appassets.androidplatform.net") false else {
@@ -97,7 +105,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContentView(webView)
-        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        webView.loadUrl(CALCULATOR_URL)
     }
 
     override fun onResume() {
@@ -121,6 +129,22 @@ class MainActivity : ComponentActivity() {
         mainHandler.post(watchDownload)
     }
 
+    private fun publishDownloadUi(state: String, bytes: Long = 0L, total: Long = -1L) {
+        val json = JSONObject().put("state", state).put("bytes", bytes.coerceAtLeast(0L))
+            .put("total", if (total > 0) total else -1L).toString()
+        if (json == downloadUi) return
+        downloadUi = json
+        sendDownloadUi()
+    }
+
+    private fun sendDownloadUi() {
+        if (!::webView.isInitialized || isDestroyed || isFinishing || webView.url != CALCULATOR_URL) return
+        webView.evaluateJavascript(
+            "window.tpaDownloadProgress && window.tpaDownloadProgress(" + JSONObject.quote(downloadUi) + ")",
+            null
+        )
+    }
+
     private fun openExternal(uri: Uri) {
         if (uri.scheme != "https") return
         val allowedHosts = setOf("github.com", "api.github.com", "objects.githubusercontent.com", "t.me", "telegram.me", "wa.me", "whatsapp.com")
@@ -134,15 +158,21 @@ class MainActivity : ComponentActivity() {
             uri.pathSegments.size != 6 || uri.pathSegments[2] != "releases" ||
             uri.pathSegments[3] != "download" || !uri.lastPathSegment.orEmpty().endsWith(".apk", ignoreCase = true)
         ) {
-            runOnUiThread { Toast.makeText(this, "Ссылка на APK недействительна", Toast.LENGTH_SHORT).show() }
+            publishDownloadUi("invalid_link")
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingApkUrl = url
-            startActivityForResult(
-                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
-                INSTALL_PERMISSION_REQUEST
-            )
+            publishDownloadUi("permission")
+            runCatching {
+                startActivityForResult(
+                    Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+                    INSTALL_PERMISSION_REQUEST
+                )
+            }.onFailure {
+                pendingApkUrl = null
+                publishDownloadUi("permission_denied")
+            }
             return
         }
         if (updatePrefs.getLong("id", -1L) >= 0L) {
@@ -168,10 +198,10 @@ class MainActivity : ComponentActivity() {
                 apkDownloads.remove(id)
                 error("Could not save download state")
             }
-            Toast.makeText(this, "Загружаю обновление…", Toast.LENGTH_SHORT).show()
+            publishDownloadUi("queued")
             refreshDownloadWatch()
         }.onFailure {
-            Toast.makeText(this, "Не удалось начать загрузку APK", Toast.LENGTH_LONG).show()
+            publishDownloadUi("start_failed")
         }
     }
 
@@ -180,24 +210,39 @@ class MainActivity : ComponentActivity() {
     private fun checkApkDownload(): Boolean {
         val id = updatePrefs.getLong("id", -1L)
         if (id < 0L) return false
-        val status = runCatching {
+        val transfer = runCatching {
             apkDownloads.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                else DownloadManager.STATUS_FAILED
-            } ?: DownloadManager.STATUS_FAILED
-        }.getOrDefault(DownloadManager.STATUS_FAILED)
-        if (status != DownloadManager.STATUS_FAILED && status != DownloadManager.STATUS_SUCCESSFUL) return true
+                if (cursor.moveToFirst()) ApkTransfer(
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
+                    cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                    cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                ) else null
+            }
+        }.getOrNull() ?: ApkTransfer(DownloadManager.STATUS_FAILED)
+
+        val activeState = when (transfer.status) {
+            DownloadManager.STATUS_PENDING -> "queued"
+            DownloadManager.STATUS_RUNNING -> "running"
+            DownloadManager.STATUS_PAUSED -> "paused"
+            else -> null
+        }
+        if (activeState != null) {
+            publishDownloadUi(activeState, transfer.bytes, transfer.total)
+            return true
+        }
+
         val name = updatePrefs.getString("name", "").orEmpty()
-        if (status == DownloadManager.STATUS_FAILED || !Regex("tpa-[a-f0-9-]+[.]apk").matches(name)) {
+        if (transfer.status != DownloadManager.STATUS_SUCCESSFUL || !Regex("tpa-[a-f0-9-]+[.]apk").matches(name)) {
             updatePrefs.edit().clear().apply()
             runCatching { apkDownloads.remove(id) }
-            Toast.makeText(this, "Не удалось скачать APK. Попробуйте ещё раз.", Toast.LENGTH_LONG).show()
+            publishDownloadUi("failed", transfer.bytes, transfer.total)
             return false
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(this, "Чтобы установить обновление, разрешите установку для TPA Premium", Toast.LENGTH_LONG).show()
+            publishDownloadUi("permission_denied", transfer.bytes, transfer.total)
             return false
         }
+        publishDownloadUi("checking", transfer.bytes, transfer.total)
         updatePrefs.edit().clear().apply()
         runCatching {
             val root = requireNotNull(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))
@@ -212,9 +257,10 @@ class MainActivity : ComponentActivity() {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
+            publishDownloadUi("installer", transfer.bytes, transfer.total)
         }.onFailure {
             runCatching { apkDownloads.remove(id) }
-            Toast.makeText(this, "APK повреждён или не подходит для обновления TPA Premium", Toast.LENGTH_LONG).show()
+            publishDownloadUi("install_failed", transfer.bytes, transfer.total)
         }
         return false
     }
@@ -277,7 +323,7 @@ class MainActivity : ComponentActivity() {
             val url = pendingApkUrl
             pendingApkUrl = null
             if (packageManager.canRequestPackageInstalls() && url != null) startApkDownload(url)
-            else Toast.makeText(this, "Разреши установку приложений для TPA Premium", Toast.LENGTH_LONG).show()
+            else publishDownloadUi("permission_denied")
         }
     }
 
@@ -317,12 +363,16 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun getUpdateProgress(): String = downloadUi
+
+        @JavascriptInterface
         fun downloadApk(url: String) {
             runOnUiThread { startApkDownload(url) }
         }
     }
 
     companion object {
+        private const val CALCULATOR_URL = "https://appassets.androidplatform.net/assets/index.html"
         private const val INSTALL_PERMISSION_REQUEST = 4120
         private const val VOICE_REQUEST = 4121
         private val VOICE_ID = Regex("^voice-[0-9]+-[0-9]+$")
