@@ -1741,6 +1741,17 @@
         .part-picker .part-input { width:100%; min-width:0; box-sizing:border-box; }
         .calc-input[aria-invalid="true"] { border-color: var(--defect); outline: 1px solid var(--defect); }
         .summary-actions button:disabled, #btn-save-shift:disabled, #btn-share-report:disabled { opacity: .48; cursor: not-allowed; }
+        .voice-open { align-self: flex-start; min-height: 44px; }
+        .voice-target { color: var(--gold-light, #f3da8a); font-weight: 700; overflow-wrap: anywhere; }
+        .voice-text { width:100%; min-height:72px; resize:vertical; box-sizing:border-box; }
+        .voice-info { margin: 0 0 10px; font-size: .85rem; line-height:1.45; }
+        .voice-grid { display:grid; gap:9px; margin:10px 0; }
+        .voice-row { display:grid; gap:4px; min-width:0; }
+        .voice-row .calc-input { min-width:0; width:100%; box-sizing:border-box; }
+        .voice-row select { color-scheme:dark; }
+        .voice-row small { color:var(--defect); overflow-wrap:anywhere; }
+        .voice-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+        #voice-apply:disabled { opacity:.5; }
     </style>
 </head>
 <body>
@@ -2139,9 +2150,51 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="modal-voice">
+        <div class="modal-frame"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="voice-title">
+            <div class="modal-header">
+                <h2 class="modal-title" id="voice-title">Голосовой ввод</h2>
+                <button type="button" class="modal-close" data-close="modal-voice" aria-label="Закрыть">×</button>
+            </div>
+            <div class="modal-body">
+                <p class="voice-target" id="voice-target"></p>
+                <p class="voice-info">Скажите, например: «Материал АБС, вес 2,5 грамма, три коробки по 120, брак 12». Не названные поля не меняются.</p>
+                <p class="voice-info">Речь распознаёт служба Android. В зависимости от настроек ей может понадобиться интернет.</p>
+                <div class="voice-actions">
+                    <button type="button" class="m-btn gold" id="voice-listen">Говорить</button>
+                </div>
+                <label class="field-label" for="voice-transcript">Распознанная команда (можно поправить)</label>
+                <textarea class="calc-input voice-text" id="voice-transcript" maxlength="1000" rows="3" placeholder="Например: вес 2,5 грамма, брак 12"></textarea>
+                <div class="voice-actions">
+                    <button type="button" class="m-btn" id="voice-reparse">Проверить текст</button>
+                </div>
+                <p class="voice-info" id="voice-status" role="status" aria-live="polite"></p>
+                <div class="voice-grid" id="voice-fields"></div>
+                <button type="button" class="m-btn gold full" id="voice-apply" disabled>Сохранить в карточку</button>
+            </div>
+        </section></div>
+    </div>
+
+    <div class="modal-overlay" id="modal-delete-machine">
+        <div class="modal-frame"><section class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="delete-machine-title">
+            <div class="modal-header">
+                <h2 class="modal-title" id="delete-machine-title">Удалить станок?</h2>
+                <button type="button" class="modal-close" data-close="modal-delete-machine" aria-label="Закрыть">×</button>
+            </div>
+            <div class="modal-body">
+                <p id="delete-machine-copy"></p>
+                <div class="voice-actions">
+                    <button type="button" class="m-btn" data-close="modal-delete-machine">Отмена</button>
+                    <button type="button" class="m-btn danger-gold" id="delete-machine-yes">Удалить станок</button>
+                </div>
+            </div>
+        </section></div>
+    </div>
+
     <!-- Toast -->
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+    <script src="voice.js"></script>
     <script>
         (function () {
             'use strict';
@@ -2207,6 +2260,13 @@
             var flashTimer = null;
             var newPresetMat = DEFAULT_MATERIALS[0];
             var renamingIdx = -1;
+            var voiceSession = null;
+            var voiceRequestNumber = 0;
+            var deleteMachineRequest = null;
+            var voiceLabels = {
+                mat: 'Материал', weight: 'Вес одной детали, г', perBox: 'Штук в коробке',
+                boxes: 'Коробок', defect: 'Брак, шт.', batchPrev: 'Партия ранее, шт.', partName: 'Название детали'
+            };
 
             var PART_FIELDS = ['perBox', 'boxes', 'defect', 'weight', 'batchPrev'];
             var MAX_SHIFT_PARTS = 30;
@@ -2432,7 +2492,12 @@
             }
 
             function fmtKg(n) {
-                return n == null ? '—' : n.toFixed(3);
+                if (n == null) return '—';
+                var grams = n * 1000;
+                var half = Math.floor(grams) + 0.5;
+                // Floating-point products/sums can land a few ULPs below a true half gram.
+                if (Math.abs(grams - half) <= 2 * Number.EPSILON * Math.max(1, grams)) grams = half;
+                return (Math.round(grams) / 1000).toFixed(3);
             }
 
             function safeOpenUrl(url) {
@@ -2776,6 +2841,9 @@
                         '</div>' +
                         '<div class="tpa-body">' +
                             partsPickerHtml(machine, i) +
+                            (window.TpaVoice && window.TpaAndroid && typeof window.TpaAndroid.startVoice === 'function'
+                                ? '<button type="button" class="preset-chip voice-open" data-idx="' + i
+                                + '"><span aria-hidden="true">🎙</span> Голосовой ввод</button>' : '') +
                             presetHtml +
                             '<div>' +
                                 '<div class="field-label" style="margin-bottom:6px;">Сырьё (пластик)</div>' +
@@ -3534,6 +3602,11 @@
                     tpaContainer.addEventListener('click', function (e) {
                         if (e.target.closest('[data-stop="true"]')) return;
 
+                        var mic = e.target.closest('.voice-open');
+                        if (mic) {
+                            openVoice(state.machines[Number(mic.getAttribute('data-idx'))]);
+                            return;
+                        }
                         var partButton = e.target.closest('.part-add, .part-switch, .part-remove');
                         if (partButton) {
                             var machineIndex = Number(partButton.getAttribute('data-idx'));
@@ -3578,8 +3651,10 @@
                             if (tpaName && pr && state.records[tpaName]) {
                                 var recP = currentPart(state.records[tpaName]);
                                 if (pr.mat && state.materials.indexOf(pr.mat) !== -1) recP.mat = pr.mat;
-                                if (pr.weight !== undefined) recP.weight = String(pr.weight);
-                                if (pr.perBox !== undefined) recP.perBox = String(pr.perBox);
+                                if (pr.weight != null && String(pr.weight).trim() !== ''
+                                    && Number.isFinite(readQuantity(pr.weight, true))) recP.weight = String(pr.weight);
+                                if (pr.perBox != null && String(pr.perBox).trim() !== ''
+                                    && Number.isFinite(readQuantity(pr.perBox, false))) recP.perBox = String(pr.perBox);
 
                                 var cardEl = presetBtn.closest('.tpa-card');
                                 if (cardEl) {
@@ -3907,18 +3982,32 @@
                             }
                             var idx = parseInt(delBtn.getAttribute('data-del-tpa'), 10);
                             var name = state.machines[idx];
-                            if (name) {
-                                state.machines.splice(idx, 1);
-                                delete state.records[name];
-                                saveStateImmediate();
-                                renderSettings();
-                                renderMachines();
-                                updateUI(false, true);
-                                showToast('Станок удалён');
+                            if (name && state.records[name]) {
+                                deleteMachineRequest = { name: name, record: state.records[name] };
+                                closeModal('modal-settings');
+                                document.getElementById('delete-machine-copy').textContent = name
+                                    + ': будут удалены все его детали и введённые данные текущей смены. Сохранённая история останется.';
+                                openModal('modal-delete-machine');
                             }
                         }
                     });
                 }
+
+                document.getElementById('delete-machine-yes').addEventListener('click', function () {
+                    var request = deleteMachineRequest;
+                    deleteMachineRequest = null;
+                    closeModal('modal-delete-machine');
+                    if (!request || state.machines.length <= 1 || state.records[request.name] !== request.record) return;
+                    var idx = state.machines.indexOf(request.name);
+                    if (idx < 0) return;
+                    state.machines.splice(idx, 1);
+                    delete state.records[request.name];
+                    saveStateImmediate();
+                    renderSettings();
+                    renderMachines();
+                    updateUI(false, true);
+                    showToast('Станок удалён');
+                });
 
                 // Сохранение нового названия станка
                 var saveRenameBtn = document.getElementById('btn-rename-tpa-save');
@@ -4126,6 +4215,171 @@
                 }, 360);
             }
 
+            function voiceEl(id) { return document.getElementById('voice-' + id); }
+
+            function openVoice(name) {
+                var rec = state.records[name];
+                if (!rec) return;
+                var idx = selectedPartIndex(rec);
+                var part = currentPart(rec);
+                voiceSession = { name: name, machine: rec, index: idx, part: part, request: null, blocked: true };
+                voiceEl('target').textContent = name + ' · ' + partTitle(part, idx);
+                voiceEl('transcript').value = '';
+                voiceEl('fields').textContent = '';
+                voiceEl('status').textContent = '';
+                voiceEl('listen').disabled = false;
+                voiceEl('apply').disabled = true;
+                openModal('modal-voice');
+                voiceEl('listen').focus({ preventScroll: true });
+            }
+
+            function isVoiceOpen() {
+                return !!voiceSession && document.getElementById('modal-voice').classList.contains('open');
+            }
+
+            function voiceValue(field, raw) {
+                if (field === 'mat') return state.materials.indexOf(raw) === -1 ? null : raw;
+                if (field === 'partName') return raw.trim() && raw.trim().length <= 60 ? raw.trim() : null;
+                if (!raw.trim()) return null;
+                var amount = readQuantity(raw, field === 'weight');
+                if (!Number.isFinite(amount) || (field === 'weight' && amount <= 0)) return null;
+                return raw.trim().replace(',', '.');
+            }
+
+            function refreshVoiceApply() {
+                var inputs = Array.from(voiceEl('fields').querySelectorAll('[data-voice-field]'));
+                voiceEl('apply').disabled = !isVoiceOpen() || voiceSession.blocked || !!voiceSession.request
+                    || !inputs.length || inputs.some(function (el) {
+                        return voiceValue(el.getAttribute('data-voice-field'), el.value) == null;
+                    });
+            }
+
+            function voiceReview(transcripts) {
+                if (!isVoiceOpen()) return;
+                var result = window.TpaVoice.review(transcripts, {
+                    machine: voiceSession.name,
+                    part: partTitle(voiceSession.part, voiceSession.index),
+                    materials: state.materials
+                });
+                voiceSession.blocked = !!result.blocker;
+                var fields = voiceEl('fields');
+                fields.textContent = '';
+                Object.keys(voiceLabels).forEach(function (key) {
+                    var value = result.values[key];
+                    var issue = result.issues[key];
+                    if (value === undefined && !issue) return;
+                    var row = document.createElement('label');
+                    row.className = 'voice-row';
+                    var title = document.createElement('span');
+                    title.className = 'field-label';
+                    title.textContent = voiceLabels[key];
+                    row.appendChild(title);
+                    var el = document.createElement(key === 'mat' ? 'select' : 'input');
+                    el.className = 'calc-input';
+                    el.setAttribute('data-voice-field', key);
+                    if (key === 'mat') {
+                        [''].concat(state.materials).forEach(function (m) {
+                            var option = document.createElement('option');
+                            option.value = m;
+                            option.textContent = m || 'Выберите материал';
+                            el.appendChild(option);
+                        });
+                    } else {
+                        el.type = 'text';
+                        el.inputMode = key === 'partName' ? 'text' : key === 'weight' ? 'decimal' : 'numeric';
+                        el.maxLength = key === 'partName' ? 60 : 18;
+                    }
+                    el.value = value === undefined ? '' : value;
+                    if (issue) {
+                        var hint = document.createElement('small');
+                        hint.id = 'voice-hint-' + key;
+                        hint.textContent = issue;
+                        el.setAttribute('aria-describedby', hint.id);
+                        row.appendChild(el);
+                        row.appendChild(hint);
+                    } else row.appendChild(el);
+                    fields.appendChild(row);
+                });
+                voiceEl('status').textContent = result.blocker || (fields.children.length
+                    ? 'Сверьте значения перед сохранением. Пустое поле нужно уточнить.'
+                    : 'Не распознаны поля. Назовите поле и число, например: «брак двенадцать».');
+                refreshVoiceApply();
+            }
+
+            function bindVoice() {
+                var listen = voiceEl('listen');
+                var transcript = voiceEl('transcript');
+                listen.addEventListener('click', function () {
+                    if (!isVoiceOpen() || voiceSession.request) return;
+                    voiceSession.request = 'voice-' + Date.now() + '-' + (++voiceRequestNumber);
+                    listen.disabled = true;
+                    voiceEl('status').textContent = 'Открываю распознавание Android…';
+                    refreshVoiceApply();
+                    try {
+                        window.TpaAndroid.startVoice(voiceSession.request);
+                    } catch (e) {
+                        handleVoiceResult({id: voiceSession.request, status: 'unavailable'});
+                    }
+                });
+                transcript.addEventListener('input', function () {
+                    if (!isVoiceOpen()) return;
+                    voiceSession.blocked = true;
+                    voiceEl('fields').textContent = '';
+                    voiceEl('status').textContent = 'Проверьте текст, чтобы обновить черновик.';
+                    refreshVoiceApply();
+                });
+                voiceEl('reparse').addEventListener('click', function () {
+                    if (isVoiceOpen() && !voiceSession.request) voiceReview([transcript.value]);
+                });
+                voiceEl('fields').addEventListener('input', refreshVoiceApply);
+                voiceEl('fields').addEventListener('change', refreshVoiceApply);
+                voiceEl('apply').addEventListener('click', function () {
+                    refreshVoiceApply();
+                    if (this.disabled) return;
+                    var session = voiceSession;
+                    if (state.records[session.name] !== session.machine || selectedPartIndex(session.machine) !== session.index
+                        || currentPart(session.machine) !== session.part) {
+                        voiceEl('status').textContent = 'Карточка изменилась. Откройте голосовой ввод заново.';
+                        session.blocked = true;
+                        refreshVoiceApply();
+                        return;
+                    }
+                    Array.from(voiceEl('fields').querySelectorAll('[data-voice-field]')).forEach(function (el) {
+                        var key = el.getAttribute('data-voice-field');
+                        session.part[key] = voiceValue(key, el.value);
+                    });
+                    voiceSession = null;
+                    saveStateImmediate();
+                    closeModal('modal-voice');
+                    renderMachines();
+                    updateUI(true, false);
+                    showToast('Данные внесены в карточку');
+                });
+            }
+
+            function handleVoiceResult(result) {
+                if (!isVoiceOpen() || !result || result.id !== voiceSession.request) return;
+                voiceSession.request = null;
+                voiceEl('listen').disabled = false;
+                if (result.status === 'ok' && Array.isArray(result.alternatives) && result.alternatives.length) {
+                    var texts = result.alternatives.filter(function (s) { return typeof s === 'string'; });
+                    voiceEl('transcript').value = texts[0] || '';
+                    voiceReview(texts);
+                    return;
+                }
+                voiceEl('status').textContent = ({
+                    cancelled: 'Распознавание отменено. Карточка не изменилась.',
+                    unavailable: 'На устройстве недоступна служба распознавания. Можно ввести данные вручную.',
+                    no_match: 'Речь не распознана. Попробуйте ещё раз или введите текст.',
+                    busy: 'Распознавание уже открыто. Закройте его и попробуйте снова.'
+                })[result.status] || 'Не удалось распознать речь. Можно ввести данные вручную.';
+                refreshVoiceApply();
+            }
+
+            window.tpaVoiceResult = function (json) {
+                try { handleVoiceResult(JSON.parse(json)); } catch (e) {}
+            };
+
             function init() {
                 loadState();
                 document.addEventListener('visibilitychange', function () {
@@ -4141,6 +4395,7 @@
                 renderMachines();
                 updateUI(false, true);
                 bindEvents();
+                bindVoice();
 
                 var splash = document.getElementById('splash-screen');
                 if (splash) {

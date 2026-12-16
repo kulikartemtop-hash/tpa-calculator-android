@@ -2,12 +2,14 @@ package com.myapp.app
 
 import android.app.DownloadManager
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognizerIntent
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -18,12 +20,14 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
     private var pendingApkUrl: String? = null
+    private var pendingVoiceId: String? = null
     private val updatePrefs by lazy { getSharedPreferences("tpa_apk_download", MODE_PRIVATE) }
     private val apkDownloads by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -39,6 +43,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(6, 2, 4)
 
         pendingApkUrl = savedInstanceState?.getString("pendingApkUrl")
+        pendingVoiceId = savedInstanceState?.getString("pendingVoiceId")
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -107,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pendingApkUrl", pendingApkUrl)
+        outState.putString("pendingVoiceId", pendingVoiceId)
         super.onSaveInstanceState(outState)
     }
 
@@ -214,8 +220,59 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
+    private fun startVoiceRecognition(requestId: String) {
+        if (!VOICE_ID.matches(requestId) || isFinishing || isDestroyed) return
+        if (pendingVoiceId != null) {
+            sendVoiceResult(requestId, "busy")
+            return
+        }
+        pendingVoiceId = requestId
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Продиктуйте данные детали")
+        }
+        try {
+            startActivityForResult(intent, VOICE_REQUEST)
+        } catch (_: ActivityNotFoundException) {
+            pendingVoiceId = null
+            sendVoiceResult(requestId, "unavailable")
+        } catch (_: SecurityException) {
+            pendingVoiceId = null
+            sendVoiceResult(requestId, "unavailable")
+        }
+    }
+
+    private fun sendVoiceResult(requestId: String, status: String, texts: List<String> = emptyList()) {
+        if (!::webView.isInitialized || isDestroyed || isFinishing) return
+        val result = JSONObject().put("id", requestId).put("status", status).put("alternatives", JSONArray(texts))
+        val encoded = JSONObject.quote(result.toString())
+            .replace("\u2028", "\\u2028")
+            .replace("\u2029", "\\u2029")
+        webView.evaluateJavascript("window.tpaVoiceResult && window.tpaVoiceResult($encoded)", null)
+    }
+
+    @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VOICE_REQUEST) {
+            val requestId = pendingVoiceId ?: return
+            pendingVoiceId = null
+            val texts = if (resultCode == RESULT_OK) {
+                runCatching {
+                    data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty().take(5)
+                        .mapNotNull { it?.trim() }.filter { it.isNotBlank() && it.length <= 1000 }
+                }.getOrDefault(emptyList())
+            } else emptyList()
+            sendVoiceResult(requestId, when {
+                resultCode == RESULT_CANCELED -> "cancelled"
+                texts.isEmpty() -> "no_match"
+                else -> "ok"
+            }, texts)
+            return
+        }
         if (requestCode == INSTALL_PERMISSION_REQUEST && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val url = pendingApkUrl
             pendingApkUrl = null
@@ -255,6 +312,11 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun startVoice(requestId: String) {
+            runOnUiThread { startVoiceRecognition(requestId) }
+        }
+
+        @JavascriptInterface
         fun downloadApk(url: String) {
             runOnUiThread { startApkDownload(url) }
         }
@@ -262,5 +324,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val INSTALL_PERMISSION_REQUEST = 4120
+        private const val VOICE_REQUEST = 4121
+        private val VOICE_ID = Regex("^voice-[0-9]+-[0-9]+$")
     }
 }

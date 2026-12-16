@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/index.
 const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
 const hook = "if (document.readyState === 'loading')";
 assert.equal(script.split(hook).length, 2);
-const scope = { document: { readyState: 'loading', addEventListener() {} } };
+const scope = { window: {}, document: { readyState: 'loading', addEventListener() {} } };
 vm.runInNewContext(script.replace(hook, 'globalThis.calc = { state, ensureRecords, calcSummary, fmtKg, buildReport, appendPart, currentPart, partsFor, loadState }; ' + hook), scope);
 const { state, calcSummary, fmtKg, buildReport, ensureRecords, appendPart, currentPart, partsFor, loadState } = scope.calc;
 function populate(machines) {
@@ -168,4 +168,14 @@ test('migration imports multiple original Android parts once, with separate mate
     loadState();
     assert.equal(calcSummary().items.length, 1);
     assert.equal(fmtKg(calcSummary().grandRawKg), '0.006');
+});
+
+test('round a true half gram upwards even after summing decimal weights', () => {
+    populate({
+        A: rec({ perBox: '20', boxes: '3', defect: '3', weight: '2,5' }),
+        B: rec({ perBox: '10', boxes: '2', defect: '1', weight: '4' })
+    });
+    assert.equal(fmtKg(calcSummary().grandRawKg), '0.242');
+    assert.equal(fmtKg(0.241499), '0.241');
+    assert.equal(fmtKg(0.241501), '0.242');
 });
